@@ -105,7 +105,11 @@ local addonName, ns = ...
 --
 -- From v40 every kit can close by itself (off to start): Close the kit by
 -- itself, on the General page, shuts the open kit a set time after the
--- mouse last left it. See Kit:ArmAutoClose.
+-- mouse last left it. See Kit:ArmAutoClose. Also from v40, for kits that
+-- ask for them: Mute reminders in inns/cities (cfg.mute, Kit:Muted), and
+-- Show the line for a kit with a divider. U.Quiet says when reminders
+-- should hold off (dead, mounted, on a flight). Class-only parts (the range
+-- dot, the target bar and the like) are in Kit Class, not here.
 ---------------------------------------------------------------------------
 
 local VERSION = 40
@@ -208,6 +212,10 @@ do
         Loc["How long the mouse has to be off the open kit before it fades."] = "鼠标离开打开的套件多久后它才淡出。"
         Loc["Closing"] = "关闭"
         Loc["Close the kit by itself"] = "自动关闭套件"
+        Loc["Mute reminders in inns/cities"] = "在旅店/城市中静音提醒"
+        Loc["No reminders while you're resting (in an inn or a city, where you gain rested XP): no glows, and nothing pops out by the kit or in the reminder panel. They come back as you leave."] = "休息时（在旅店或城市中，也就是获得休息经验的地方）不提醒：不发光，套件旁和提醒面板里也不会弹出任何东西。离开后恢复。"
+        Loc["Show the line"] = "显示分隔线"
+        Loc["The line between the buttons round the kit and the row under it. Turn off to hide it; the buttons stay where they are. It still shows while you edit the layout, to drop buttons under it."] = "套件周围的按钮与下方一排按钮之间的分隔线。关闭即可隐藏，按钮位置不变。编辑布局时仍会显示，方便把按钮拖到线下。"
         Loc["The kit closes on its own a while after you open it. The time starts again whenever the mouse is on the kit or a drawer is open, so it won't close while you're using it. In combat it closes as the fight ends."] = "套件打开一段时间后会自动关闭。只要鼠标在套件上或有弹出栏打开，计时就会重新开始，所以使用时不会关闭。战斗中则在战斗结束时关闭。"
         Loc["Close after"] = "关闭延迟"
         Loc["How long the kit stays open (after the mouse last left it) before it closes by itself."] = "（鼠标离开后）套件保持打开多久才自动关闭。"
@@ -427,6 +435,10 @@ do
         Loc["How long the mouse has to be off the open kit before it fades."] = "滑鼠離開開啟的套件多久後它才淡出。"
         Loc["Closing"] = "關閉"
         Loc["Close the kit by itself"] = "自動關閉套件"
+        Loc["Mute reminders in inns/cities"] = "在旅店/城市中靜音提醒"
+        Loc["No reminders while you're resting (in an inn or a city, where you gain rested XP): no glows, and nothing pops out by the kit or in the reminder panel. They come back as you leave."] = "休息時（在旅店或城市中，也就是獲得休息經驗的地方）不提醒：不發光，套件旁和提醒面板裡也不會彈出任何東西。離開後恢復。"
+        Loc["Show the line"] = "顯示分隔線"
+        Loc["The line between the buttons round the kit and the row under it. Turn off to hide it; the buttons stay where they are. It still shows while you edit the layout, to drop buttons under it."] = "套件周圍的按鈕與下方一排按鈕之間的分隔線。關閉即可隱藏，按鈕位置不變。編輯佈局時仍會顯示，方便把按鈕拖到線下。"
         Loc["The kit closes on its own a while after you open it. The time starts again whenever the mouse is on the kit or a drawer is open, so it won't close while you're using it. In combat it closes as the fight ends."] = "套件開啟一段時間後會自動關閉。只要滑鼠在套件上或有彈出欄開啟，計時就會重新開始，所以使用時不會關閉。戰鬥中則在戰鬥結束時關閉。"
         Loc["Close after"] = "關閉延遲"
         Loc["How long the kit stays open (after the mouse last left it) before it closes by itself."] = "（滑鼠離開後）套件保持開啟多久才自動關閉。"
@@ -588,6 +600,13 @@ Kit.__index = Kit
 
 local U = {}
 C.U = U
+
+-- Whether reminders should hold off for now (v40): you're dead, mounted or
+-- on a flight, when nothing you'd be reminded of could be done anyway.
+function U.Quiet()
+    return (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) or (IsMounted and IsMounted())
+        or (UnitOnTaxi and UnitOnTaxi("player")) or false
+end
 
 function U.Sealed(v)
     return type(issecretvalue) == "function" and issecretvalue(v)
@@ -779,6 +798,8 @@ C.BASE_DEFAULTS = {
     fadeAmount = 0.4,      -- how visible the slots stay when faded (the kit button stays halfway to full)
     autoClose = false,     -- close the open kit by itself (v40)
     autoCloseAfter = 10,   -- seconds, counted from when the mouse last left the kit
+    muteResting = false,   -- no reminders while resting, an inn or a city (v40, kits with cfg.mute)
+    showLine = true,       -- false: the divider's art goes see-through (v40; still shown while editing the layout)
     tooltipDefault = false, -- slot tooltips in the game's usual spot instead of beside the slot
     hideInCombat = false,
     chatNotices = true,    -- false: the kit's own notices stay out of chat (slash commands still answer)
@@ -939,6 +960,10 @@ C.BASE_CHAR = {
 --                 (v26). Otherwise pinned slots stay out of the panel.
 --   buttonTable   true: the kit sets its buttons' pinning in a table of its own
 --                 (S.Table, v24), so Kit Core leaves out its "Pinned buttons" page
+--   mute          true: the kit has Mute reminders in inns/cities (v40), on
+--                 General; "own": the kit draws it itself (kit:MuteSetting(S)).
+--                 Kit Core then holds back slot pop-outs while resting (not a
+--                 slot with noMute); the kit checks kit:Muted() for its glows.
 --   Menu(kit, root)    the kit's own lines in its right-click menu, between
 --                 "Pin in place" and "Settings" (root is the game's menu
 --                 description: root:CreateCheckbox, root:CreateButton, ...;
@@ -1119,6 +1144,25 @@ function Kit:AddGlow(frame, texture, sizeMul)
     g:Hide()
     C.glows[g] = true
     frame.glow, frame.glowMul = g, sizeMul
+end
+
+-- Mute reminders in inns/cities (v40): for a kit with cfg.mute, while you're
+-- resting (an inn or a city, where you gain rested XP) and its setting is on.
+-- Kit Core holds back its slots' pop-outs then (a slot with noMute still
+-- pops); the kit checks this for its own reminder glows, since not every
+-- glow is a reminder (a summon request glows in a city too). The game's own
+-- resting flag, so it works in any language.
+function Kit:Muted()
+    return self.cfg.mute and self.db and self.db.muteResting and IsResting and IsResting() and true or false
+end
+
+-- Its setting. Kit Core puts it on General; a kit with cfg.mute = "own"
+-- puts it where it wants (Warlock Kit: the top of its Buttons page) by
+-- calling this.
+function Kit:MuteSetting(S)
+    S.Checkbox(self.db, "muteResting", Loc["Mute reminders in inns/cities"],
+        Loc["No reminders while you're resting (in an inn or a city, where you gain rested XP): no glows, and nothing pops out by the kit or in the reminder panel. They come back as you leave."],
+        false, function() self:PaintAll() self:Refresh(false) end)
 end
 
 -- color: { r, g, b }, or the kit's glow colour.
@@ -2976,7 +3020,19 @@ function Kit:PaintAll()
         if fly:IsShown() then self:PaintFlyout(fly) end
     end
     self:SetKitArt()
+    self:PaintLine()
     self:ApplyFade()
+end
+
+-- Show the line (v40): turned off, only the divider's art goes see-through,
+-- so it's still shown and placed (open, on an edge, the combat switch) and
+-- nothing round it moves. Editing the layout it shows anyway, as the mark
+-- for dropping a button under the line.
+function Kit:PaintLine()
+    local dv = self.divider
+    if dv and dv.tex then
+        dv.tex:SetAlpha((self.db.showLine == false and not self.editing) and 0 or 1)
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -3535,7 +3591,7 @@ function Kit:SlotVisible(slot, btn)
     -- reminder (btn.panelWhenHidden): never shows by the kit, but its copy can
     -- still go in the reminder panel when it pops.
     local still = btn.hidden and btn.panelWhenHidden and true or false
-    local pop = slot.Pop and (not btn.hidden or still) and slot.Pop(self, btn) or false
+    local pop = slot.Pop and (not btn.hidden or still) and (slot.noMute or not self:Muted()) and slot.Pop(self, btn) or false
     local available = self.db.shown ~= false and (not btn.hidden or still)
     local pinned = self.cdb.pinned[slot.key] and true or false
     local bar = btn.kcBar and true or false -- (on a bar: always out, there)
@@ -4651,6 +4707,10 @@ function Kit:SettingsList(S)
         Loc["Notices in chat when something changes (pinned in place, always shown, snoozed and the like). Slash commands still answer in chat."], true)
     if S.Grid then S.Grid(1) end
     if cfg.GeneralSettings then cfg.GeneralSettings(self, S) end
+    if cfg.mute and cfg.mute ~= "own" then
+        S.Subheader(Loc["Reminders"])
+        self:MuteSetting(S)
+    end
     S.Subheader(Loc["Closing"])
     S.Checkbox(db, "autoClose", Loc["Close the kit by itself"],
         Loc["The kit closes on its own a while after you open it. The time starts again whenever the mouse is on the kit or a drawer is open, so it won't close while you're using it. In combat it closes as the fight ends."],
@@ -4736,6 +4796,11 @@ function Kit:SettingsList(S)
     else
         S.Checkbox(db, "tooltipDefault", Loc["Default tooltip position"],
             Loc["Show slot tooltips where the game normally shows tooltips, instead of beside the slot."], false)
+    end
+    if cfg.divider then
+        S.Checkbox(db, "showLine", Loc["Show the line"],
+            Loc["The line between the buttons round the kit and the row under it. Turn off to hide it; the buttons stay where they are. It still shows while you edit the layout, to drop buttons under it."],
+            true, function() self:PaintLine() end)
     end
     if cfg.LookSettings then cfg.LookSettings(self, S) end
 
@@ -8779,7 +8844,7 @@ local BASE_EVENTS = {
     "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "SPELLS_CHANGED", "BAG_UPDATE_COOLDOWN",
     "SPELL_UPDATE_COOLDOWN", "UPDATE_BINDINGS", "ITEM_DATA_LOAD_RESULT", "UI_SCALE_CHANGED",
     "DISPLAY_SIZE_CHANGED", "GLOBAL_MOUSE_DOWN", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-    "SPELL_UPDATE_USABLE",
+    "SPELL_UPDATE_USABLE", "PLAYER_UPDATE_RESTING",
 }
 
 function Kit:OnEvent(event, ...)
@@ -8821,6 +8886,9 @@ function Kit:OnEvent(event, ...)
         self:PaintMana()
     elseif event == "UPDATE_BINDINGS" then
         self:UpdateHotkeys()
+    elseif event == "PLAYER_UPDATE_RESTING" then
+        -- (into or out of an inn or a city: Mute reminders in inns/cities)
+        if self.cfg.mute and self.db.muteResting then self:Refresh(false) end
     elseif event == "ITEM_DATA_LOAD_RESULT" then
         -- Item info arriving (often in bursts at login): one refresh shortly after.
         if self.refreshQueued or not C_Timer then return end

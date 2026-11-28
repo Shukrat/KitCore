@@ -30,6 +30,14 @@ From v36 a kit in a Kit Dock tuck box opens and closes in combat too (it needs K
 
 From v40 every kit can close by itself: **Close the kit by itself** (General page, under Closing; off to start) shuts the open kit a set time after the mouse last left it (Close after, 3 to 60 seconds, 10 to start). The count starts again whenever the mouse is on the kit, a slot or a button on a bar, or a drawer is open, so it never shuts while you're using it; editing the layout and Quick Keybind Mode keep it open. In combat it can't be closed by code, so it closes as the fight ends (unless the mouse is on it then). The settings are `autoClose` and `autoCloseAfter` in the kit's saved settings, the same names Warlock Kit used for its own, so Warlock Kit players keep what they had.
 
+Also from v40, moved in from Warlock Kit so the other kits can have them:
+
+- **Mute reminders in inns/cities** (`muteResting`, off to start), for a kit with `cfg.mute`: on its General page under Reminders, or wherever the kit puts it with `kit:MuteSetting(S)` when `cfg.mute = "own"`. While you're resting and it's on, Kit Core holds back the slots' pop-outs (`slot.Pop`; a slot with `noMute` still pops), and refreshes as you go in and out (`PLAYER_UPDATE_RESTING`). Not every glow is a reminder (a summon request glows in a city too), so the kit checks `kit:Muted()` for its own reminder glows.
+- **Show the line** (`showLine`, on to start), on the Look page of a kit with a `divider`: off makes only the line's art see-through, so nothing round it moves, and it still shows while you edit the layout.
+- `U.Quiet()`: true while you're dead, mounted or on a flight, when a reminder should hold off.
+
+The class kits' shared parts (the range dot, and later the target bar, DoT bars, cooldown bar and proc timers) are in [Kit Class](https://github.com/Shukrat/KitClass), so First Aid, Camping and Fishing don't carry them.
+
 Every kit ships its own copy of `KitCore.lua`; the newest copy loaded runs for every kit (see `VERSION` at the top of the file).
 
 Used by: First Aid Kit, Camping Kit, Fishing Kit, Warlock Kit and Shaman Kit.
