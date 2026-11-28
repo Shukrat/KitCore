@@ -102,9 +102,13 @@ local addonName, ns = ...
 -- Kit Dock v29), where it sits in the box: while it's open the other kits in
 -- the box put their buttons away, and they come back as it closes. See "In
 -- a tuck box, in combat".
+--
+-- From v40 every kit can close by itself (off to start): Close the kit by
+-- itself, on the General page, shuts the open kit a set time after the
+-- mouse last left it. See Kit:ArmAutoClose.
 ---------------------------------------------------------------------------
 
-local VERSION = 36
+local VERSION = 40
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
@@ -202,6 +206,11 @@ do
         Loc["With the kit open, it and its slots fade once the mouse has been off them for a while. They stay open, and come back when you mouse over them."] = "套件打开时，鼠标离开一段时间后它和它的栏位会淡出。它们保持打开，鼠标移上去即恢复。"
         Loc["Fade an open kit after"] = "打开的套件淡出延迟"
         Loc["How long the mouse has to be off the open kit before it fades."] = "鼠标离开打开的套件多久后它才淡出。"
+        Loc["Closing"] = "关闭"
+        Loc["Close the kit by itself"] = "自动关闭套件"
+        Loc["The kit closes on its own a while after you open it. The time starts again whenever the mouse is on the kit or a drawer is open, so it won't close while you're using it. In combat it closes as the fight ends."] = "套件打开一段时间后会自动关闭。只要鼠标在套件上或有弹出栏打开，计时就会重新开始，所以使用时不会关闭。战斗中则在战斗结束时关闭。"
+        Loc["Close after"] = "关闭延迟"
+        Loc["How long the kit stays open (after the mouse last left it) before it closes by itself."] = "（鼠标离开后）套件保持打开多久才自动关闭。"
         Loc["How faded"] = "淡出程度"
         Loc["How see-through the kit's slots get when it fades: 0% is gone until you mouse over. The kit button fades half as much, so you can still find it."] = "淡出时套件栏位的透明程度：0% 表示完全消失，直到鼠标移上去。套件按钮只淡出一半，方便你找到它。"
         Loc["Look"] = "外观"
@@ -416,6 +425,11 @@ do
         Loc["With the kit open, it and its slots fade once the mouse has been off them for a while. They stay open, and come back when you mouse over them."] = "套件開啟時，滑鼠離開一段時間後它和它的欄位會淡出。它們保持開啟，滑鼠移上去即恢復。"
         Loc["Fade an open kit after"] = "開啟的套件淡出延遲"
         Loc["How long the mouse has to be off the open kit before it fades."] = "滑鼠離開開啟的套件多久後它才淡出。"
+        Loc["Closing"] = "關閉"
+        Loc["Close the kit by itself"] = "自動關閉套件"
+        Loc["The kit closes on its own a while after you open it. The time starts again whenever the mouse is on the kit or a drawer is open, so it won't close while you're using it. In combat it closes as the fight ends."] = "套件開啟一段時間後會自動關閉。只要滑鼠在套件上或有彈出欄開啟，計時就會重新開始，所以使用時不會關閉。戰鬥中則在戰鬥結束時關閉。"
+        Loc["Close after"] = "關閉延遲"
+        Loc["How long the kit stays open (after the mouse last left it) before it closes by itself."] = "（滑鼠離開後）套件保持開啟多久才自動關閉。"
         Loc["How faded"] = "淡出程度"
         Loc["How see-through the kit's slots get when it fades: 0% is gone until you mouse over. The kit button fades half as much, so you can still find it."] = "淡出時套件欄位的透明程度：0% 表示完全消失，直到滑鼠移上去。套件按鈕只淡出一半，方便你找到它。"
         Loc["Look"] = "外觀"
@@ -763,6 +777,8 @@ C.BASE_DEFAULTS = {
     fadeOpen = false,      -- the open kit fades too, once the mouse has been off it a while
     fadeOpenAfter = 5,     -- how long, in seconds
     fadeAmount = 0.4,      -- how visible the slots stay when faded (the kit button stays halfway to full)
+    autoClose = false,     -- close the open kit by itself (v40)
+    autoCloseAfter = 10,   -- seconds, counted from when the mouse last left the kit
     tooltipDefault = false, -- slot tooltips in the game's usual spot instead of beside the slot
     hideInCombat = false,
     chatNotices = true,    -- false: the kit's own notices stay out of chat (slash commands still answer)
@@ -2900,6 +2916,7 @@ end
 -- is open with the mouse off it and no drawer out. Anything that changes one
 -- of those comes through here, so a count that's overtaken just does nothing.
 function Kit:ArmOpenFade()
+    self:ArmAutoClose() -- (the same moments start its count again)
     self.openFaded = nil
     self.openFadeCount = (self.openFadeCount or 0) + 1
     if self.qkbOpen then return end
@@ -2910,6 +2927,30 @@ function Kit:ArmOpenFade()
         if count ~= self.openFadeCount then return end
         self.openFaded = true
         self:ApplyFade()
+    end)
+end
+
+-- Close by itself (v40, off to start): the open kit closes this long after
+-- the mouse last left it. It counts like the open fade, from ArmOpenFade, so
+-- the count starts again whenever the mouse comes onto the kit (its button,
+-- a slot, a button on a bar) or a drawer opens: it never shuts while you're
+-- using it. Editing the layout and Quick Keybind Mode keep it open. Code
+-- can't close a kit in combat, so a count that runs out in a fight closes
+-- the kit as the fight ends (unless you've moused onto it since).
+function Kit:AutoCloseReady()
+    return self.db.autoClose and self.open and self.built and not self.qkbOpen and not self.editing
+        and self.hovering == 0 and not self.flyOpen and self.db.shown ~= false
+end
+
+function Kit:ArmAutoClose()
+    self.autoCloseCount = (self.autoCloseCount or 0) + 1
+    self.autoCloseDue = nil
+    if not self:AutoCloseReady() or not (C_Timer and C_Timer.After) then return end
+    local count = self.autoCloseCount
+    C_Timer.After(math.max(1, self.db.autoCloseAfter or 10), function()
+        if count ~= self.autoCloseCount or not self:AutoCloseReady() then return end
+        if InCombatLockdown() then self.autoCloseDue = true return end
+        self:SetOpen(false)
     end)
 end
 
@@ -4610,6 +4651,13 @@ function Kit:SettingsList(S)
         Loc["Notices in chat when something changes (pinned in place, always shown, snoozed and the like). Slash commands still answer in chat."], true)
     if S.Grid then S.Grid(1) end
     if cfg.GeneralSettings then cfg.GeneralSettings(self, S) end
+    S.Subheader(Loc["Closing"])
+    S.Checkbox(db, "autoClose", Loc["Close the kit by itself"],
+        Loc["The kit closes on its own a while after you open it. The time starts again whenever the mouse is on the kit or a drawer is open, so it won't close while you're using it. In combat it closes as the fight ends."],
+        false, function() self:ArmOpenFade() end)
+    if S.Only then S.Only(function() return db.autoClose and true or false end) end
+    S.Slider(db, "autoCloseAfter", Loc["Close after"], Loc["How long the kit stays open (after the mouse last left it) before it closes by itself."],
+        10, 3, 60, 1, function(v) return ("%ds"):format(v) end, function() self:ArmOpenFade() end)
     S.Subheader(Loc["In combat"])
     if not self.cfg.alwaysHideInCombat then
         S.Checkbox(db, "hideInCombat", Loc["Hide the kit in combat"], Loc["Hide the kit while you're in combat."], false,
@@ -8851,6 +8899,15 @@ function Kit:OnEvent(event, ...)
         if self.qkbLeavePending then self:QkbRestore() end -- (Quick Keybind Mode closed in combat)
         if self.editLeavePending then self:EditRestore() end -- (so did the layout's edit mode)
         self:Refresh(false)
+        -- Its close-by-itself count ran out in the fight: close now, after
+        -- the dock has caught up with anything done in combat (below).
+        if self.autoCloseDue and C_Timer and C_Timer.After then
+            C_Timer.After(0.1, function()
+                if not self.autoCloseDue or InCombatLockdown() then return end
+                self.autoCloseDue = nil
+                if self:AutoCloseReady() then self:SetOpen(false) end
+            end)
+        end
         -- Moved or opened in combat: catch the dock up a frame from now (see
         -- FinishCombatMove), the move first, so the dock lays the kit out
         -- where it was dropped, then where it opened or closed.
