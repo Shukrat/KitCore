@@ -103,16 +103,16 @@ local addonName, ns = ...
 -- the box put their buttons away, and they come back as it closes. See "In
 -- a tuck box, in combat".
 --
--- From v40 every kit can close by itself (off to start): Close the kit by
+-- From v37 every kit can close by itself (off to start): Close the kit by
 -- itself, on the General page, shuts the open kit a set time after the
--- mouse last left it. See Kit:ArmAutoClose. Also from v40, for kits that
+-- mouse last left it. See Kit:ArmAutoClose. Also from v37, for kits that
 -- ask for them: Mute reminders in inns/cities (cfg.mute, Kit:Muted), and
 -- Show the line for a kit with a divider. U.Quiet says when reminders
 -- should hold off (dead, mounted, on a flight). Class-only parts (the range
 -- dot, the target bar and the like) are in Kit Class, not here.
 ---------------------------------------------------------------------------
 
-local VERSION = 40
+local VERSION = 37
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
@@ -601,7 +601,7 @@ Kit.__index = Kit
 local U = {}
 C.U = U
 
--- Whether reminders should hold off for now (v40): you're dead, mounted or
+-- Whether reminders should hold off for now (v37): you're dead, mounted or
 -- on a flight, when nothing you'd be reminded of could be done anyway.
 function U.Quiet()
     return (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) or (IsMounted and IsMounted())
@@ -796,10 +796,10 @@ C.BASE_DEFAULTS = {
     fadeOpen = false,      -- the open kit fades too, once the mouse has been off it a while
     fadeOpenAfter = 5,     -- how long, in seconds
     fadeAmount = 0.4,      -- how visible the slots stay when faded (the kit button stays halfway to full)
-    autoClose = false,     -- close the open kit by itself (v40)
+    autoClose = false,     -- close the open kit by itself (v37)
     autoCloseAfter = 10,   -- seconds, counted from when the mouse last left the kit
-    muteResting = false,   -- no reminders while resting, an inn or a city (v40, kits with cfg.mute)
-    showLine = true,       -- false: the divider's art goes see-through (v40; still shown while editing the layout)
+    muteResting = false,   -- no reminders while resting, an inn or a city (v37, kits with cfg.mute)
+    showLine = true,       -- false: the divider's art goes see-through (v37; still shown while editing the layout)
     tooltipDefault = false, -- slot tooltips in the game's usual spot instead of beside the slot
     hideInCombat = false,
     chatNotices = true,    -- false: the kit's own notices stay out of chat (slash commands still answer)
@@ -960,7 +960,7 @@ C.BASE_CHAR = {
 --                 (v26). Otherwise pinned slots stay out of the panel.
 --   buttonTable   true: the kit sets its buttons' pinning in a table of its own
 --                 (S.Table, v24), so Kit Core leaves out its "Pinned buttons" page
---   mute          true: the kit has Mute reminders in inns/cities (v40), on
+--   mute          true: the kit has Mute reminders in inns/cities (v37), on
 --                 General; "own": the kit draws it itself (kit:MuteSetting(S)).
 --                 Kit Core then holds back slot pop-outs while resting (not a
 --                 slot with noMute); the kit checks kit:Muted() for its glows.
@@ -1146,7 +1146,7 @@ function Kit:AddGlow(frame, texture, sizeMul)
     frame.glow, frame.glowMul = g, sizeMul
 end
 
--- Mute reminders in inns/cities (v40): for a kit with cfg.mute, while you're
+-- Mute reminders in inns/cities (v37): for a kit with cfg.mute, while you're
 -- resting (an inn or a city, where you gain rested XP) and its setting is on.
 -- Kit Core holds back its slots' pop-outs then (a slot with noMute still
 -- pops); the kit checks this for its own reminder glows, since not every
@@ -2974,7 +2974,7 @@ function Kit:ArmOpenFade()
     end)
 end
 
--- Close by itself (v40, off to start): the open kit closes this long after
+-- Close by itself (v37, off to start): the open kit closes this long after
 -- the mouse last left it. It counts like the open fade, from ArmOpenFade, so
 -- the count starts again whenever the mouse comes onto the kit (its button,
 -- a slot, a button on a bar) or a drawer opens: it never shuts while you're
@@ -3024,7 +3024,7 @@ function Kit:PaintAll()
     self:ApplyFade()
 end
 
--- Show the line (v40): turned off, only the divider's art goes see-through,
+-- Show the line (v37): turned off, only the divider's art goes see-through,
 -- so it's still shown and placed (open, on an edge, the combat switch) and
 -- nothing round it moves. Editing the layout it shows anyway, as the mark
 -- for dropping a button under the line.
