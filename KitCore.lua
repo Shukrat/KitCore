@@ -110,9 +110,15 @@ local addonName, ns = ...
 -- Show the line for a kit with a divider. U.Quiet says when reminders
 -- should hold off (dead, mounted, on a flight). Class-only parts (the range
 -- dot, the target bar and the like) are in Kit Class, not here.
+--
+-- From v41 what a closed kit shows in a Kit Dock tuck box keeps the same
+-- order in the box's row every time: the kit's edge columns in order, then
+-- its rim slots in slot order, then its extras. (Before, the order came out
+-- of a table keyed by frame, so one reminder coming or going could shuffle
+-- the rest.)
 ---------------------------------------------------------------------------
 
-local VERSION = 40
+local VERSION = 41
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
@@ -3091,8 +3097,10 @@ function Kit:PlaceRim(angle)
     -- instead of on it.
     if self.parked then r = self:KitHalfUnits() + 7 end
     local placed = false
-    for _, btn in pairs(self.slots) do
-        if btn.slot.rim and not btn.kcBar then
+    -- (in slot order: in a Kit Dock box this is the order they take in the row)
+    for _, slot in ipairs(self.cfg.slots) do
+        local btn = self.slots[slot.key]
+        if btn and btn.slot.rim and not btn.kcBar then
             self:PlaceAt(btn, r * math.cos(math.rad(angle)), r * math.sin(math.rad(angle)))
             if self:WouldShow(btn) then placed = true end
         end
@@ -3151,7 +3159,21 @@ function Kit:PlaceEdge()
     local half = self:KitHalfUnits()
     if self.parked then half = half + PARKED_INSET / self.db.scale end
     local pos, div = self.Dock.EdgeArrange(self.edgeSide, half, cols, self:EdgeDivAfter(self.open))
-    for f, p in pairs(pos) do self:PlaceAt(f, p[1], p[2]) end
+    -- Column by column, in the kit's order (v41). In a Kit Dock box that
+    -- order is the order they take in the box's row (see PlaceKitSlots), so
+    -- it has to be the same every time: pos is keyed by frame, and going
+    -- through it with pairs gave a different order whenever what showed
+    -- changed (one reminder going away shuffled the rest of the row).
+    local done = {}
+    for _, col in ipairs(cols) do
+        for _, it in ipairs(col) do
+            local f, p = it.frame, pos[it.frame]
+            if p and not done[f] then
+                done[f] = true
+                self:PlaceAt(f, p[1], p[2])
+            end
+        end
+    end
     local beside = not self.parked and self.cfg.edgeBeside -- (in a box: a column, see EdgeCols)
     if beside then
         local i = 0

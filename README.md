@@ -36,6 +36,8 @@ Also from v40, moved in from Warlock Kit so the other kits can have them:
 - **Show the line** (`showLine`, on to start), on the Look page of a kit with a `divider`: off makes only the line's art see-through, so nothing round it moves, and it still shows while you edit the layout.
 - `U.Quiet()`: true while you're dead, mounted or on a flight, when a reminder should hold off.
 
+From v41 a closed kit's buttons in a tuck box keep their order in the box's row: the kit's edge columns in order, then its rim slots, then its extras, the same every time. Before, the order came out of a table keyed by frame, so a reminder coming or going (using an elixir in Consumables Manager, say) could shuffle the rest of the kit's buttons. A button that goes away still leaves the rest to close up after it, in the same order.
+
 The class kits' shared parts (the range dot, and later the target bar, DoT bars, cooldown bar and proc timers) are in [Kit Class](https://github.com/Shukrat/KitClass), so First Aid, Camping and Fishing don't carry them.
 
 Every kit ships its own copy of `KitCore.lua`; the newest copy loaded runs for every kit (see `VERSION` at the top of the file).
