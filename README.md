@@ -38,6 +38,8 @@ Also from v40, moved in from Warlock Kit so the other kits can have them:
 
 From v41 a closed kit's buttons in a tuck box keep their order in the box's row: the kit's edge columns in order, then its rim slots, then its extras, the same every time. Before, the order came out of a table keyed by frame, so a reminder coming or going (using an elixir in Consumables Manager, say) could shuffle the rest of the kit's buttons. A button that goes away still leaves the rest to close up after it, in the same order.
 
+From v42 a kit can show some of its settings in a frame of its own, with the settings window's rows, cards and folding: `KitCore.SettingsFrame(kit, parent, w, add, opts)`. `add(S)` adds them with the same `S` calls as the kit's settings, each `S.Header` a section; `f.Show(i)` shows one and `f.Paint()` reads every row again. It's for settings stored somewhere else than the kit's own tables (Kit Class's profile window uses it for a profile that isn't on the kit), so a row only writes into the table it was given (or through its `set`): the setting's `fn` doesn't run, buttons are left out (unless `opts.buttons`), and `opts.changed(item, v)` is told instead. There `S.frame` is true, so a kit can leave out what doesn't belong (the game's own switches, say), and a kit's own frame (`S.Custom`) calls `S.Changed()` after changing a setting.
+
 The class kits' shared parts (the range dot, and later the target bar, DoT bars, cooldown bar and proc timers) are in [Kit Class](https://github.com/Shukrat/KitClass), so First Aid, Camping and Fishing don't carry them.
 
 Every kit ships its own copy of `KitCore.lua`; the newest copy loaded runs for every kit (see `VERSION` at the top of the file).

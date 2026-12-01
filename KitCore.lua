@@ -116,9 +116,14 @@ local addonName, ns = ...
 -- its rim slots in slot order, then its extras. (Before, the order came out
 -- of a table keyed by frame, so one reminder coming or going could shuffle
 -- the rest.)
+--
+-- From v42 a kit can show some of its settings in a frame of its own, with
+-- the settings window's rows and cards, storing them somewhere else than
+-- its own tables (Kit Class's profile window does, for a profile not on the
+-- kit): see C.SettingsFrame.
 ---------------------------------------------------------------------------
 
-local VERSION = 41
+local VERSION = 42
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
@@ -7228,12 +7233,23 @@ end
 -- The list, gathered into sections: { title, group, items = { item, ... } }.
 -- Each sub-heading is an item of its own (kind "sub") that starts a group
 -- of the items after it; the window draws each group as a card.
-function Kit:CollectOptions()
+-- fill(S) adds the settings (the kit's SettingsList for the window). frame:
+-- C.SettingsFrame's options, for settings shown in a frame of a kit's own
+-- (v42): S.frame is true there, buttons are left out unless frame.buttons,
+-- and a setting's fn isn't kept (frame.changed runs instead).
+local function Collect(kit, fill, frame)
     local sections, cur, pending, pendingSub, when, group = {}, nil, nil, nil, nil, nil
     local itemWhen, cols
     local function Add(item)
+        if frame then
+            if item.kind == "button" and not frame.buttons then
+                itemWhen = nil -- (its S.Only goes with it)
+                return
+            end
+            item.fn = nil
+        end
         if pending or not cur then
-            cur = { title = pending or self.name, items = {}, group = group }
+            cur = { title = pending or kit.name, items = {}, group = group }
             sections[#sections + 1] = cur
             pending = nil
         end
@@ -7256,6 +7272,15 @@ function Kit:CollectOptions()
         cur.items[#cur.items + 1] = item
     end
     local S = { window = true }
+    if frame then
+        -- (v42) In a frame of the kit's own: S.frame says so (leave out what
+        -- doesn't belong there, such as the game's own switches), S.Changed()
+        -- tells it that a kit's own frame (S.Custom) changed a setting in its
+        -- table, and S.anchor() is what its tooltips sit beside.
+        S.frame = true
+        S.Changed = frame.customChanged
+        S.anchor = frame.anchor
+    end
     -- The next setting only shows while fn says true.
     function S.Only(fn) itemWhen = fn end
     function S.Header(text) pending, pendingSub, when, cols = text, nil, nil, nil end
@@ -7341,8 +7366,12 @@ function Kit:CollectOptions()
     function S.Custom(name, tip, make)
         Add({ kind = "custom", name = name or "", tip = tip or "", make = make })
     end
-    self:SettingsList(S)
+    fill(S)
     return sections
+end
+
+function Kit:CollectOptions()
+    return Collect(self, function(S) self:SettingsList(S) end)
 end
 
 local function Value(item)
@@ -8193,18 +8222,21 @@ end
 -- A page: a title, then its settings in cards (one per sub-heading; the
 -- settings before the first sub-heading sit on the page itself). Rows are
 -- made the first time they're needed and kept.
-local function MakePage(kit, ui)
+-- bare (v42, C.SettingsFrame): no title over it, the cards from the top.
+local function MakePage(kit, ui, bare)
     local page = CreateFrame("Frame", nil, ui.child)
     page:SetPoint("TOPLEFT")
     local w = ui.child:GetWidth()
     page:SetWidth(w)
     page.head = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     page.head:SetPoint("TOPLEFT", 0, 0)
-    local line = page:CreateTexture(nil, "BORDER")
-    line:SetPoint("TOPLEFT", 0, -26)
-    line:SetPoint("TOPRIGHT", 0, -26)
-    line:SetHeight(1)
-    line:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.25)
+    if not bare then
+        local line = page:CreateTexture(nil, "BORDER")
+        line:SetPoint("TOPLEFT", 0, -26)
+        line:SetPoint("TOPRIGHT", 0, -26)
+        line:SetHeight(1)
+        line:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.25)
+    end
     local rowFor, cardFor = {}, {}
     page.rows, page.blocks = {}, {}
 
@@ -8295,7 +8327,7 @@ local function MakePage(kit, ui)
     end
     function page.Relayout()
         for _, row in ipairs(page.rows) do row.keep = nil end
-        local y = 38
+        local y = bare and 0 or 38
         for _, blk in ipairs(page.blocks) do
             if blk.card then blk.card:Hide() end
             local vis = {}
@@ -8344,7 +8376,8 @@ local function MakePage(kit, ui)
         for _, row in ipairs(page.rows) do
             if not row.keep and row:IsShown() then row:Hide() end
         end
-        page:SetHeight(y)
+        -- (bare: no room left under the last card)
+        page:SetHeight(bare and math.max(1, y - BLOCK_GAP) or y)
     end
 
     page:Hide()
@@ -8448,6 +8481,90 @@ function Kit:PaintOptions()
     if ui.headerArt then pcall(ui.headerArt) end -- (the center icon may have changed)
     Painted(self, ui.shown)
     self:RelayoutOptions()
+end
+
+-- A kit's settings in a frame of its own (v42): the settings window's rows,
+-- cards and folding, w wide in parent, for settings kept somewhere else
+-- than the kit's own tables, a profile being edited, say. add(S) adds them
+-- with the same S calls as the kit's settings (S.frame is true there:
+-- above), each S.Header a section. The settings' tables are the kit's to
+-- give: a row writes into item.tbl, or through item.set, and nothing else
+-- happens to the kit (a setting's fn doesn't run, and buttons are left out
+-- unless opts.buttons). opts:
+--   changed(item, v)  after a row stored a change; item is nil when a
+--                     kit's own frame said so (S.Changed)
+--   anchor()          the frame tooltips sit beside
+--   resized(h)        its height changed by itself (a card folded open)
+-- Returns the frame, with f.sections (the collected sections: title,
+-- items), f.Show(i) (section i, laid out: its height is the frame's) and
+-- f.Paint() (every row read again, laid out again).
+function C.SettingsFrame(kit, parent, w, add, opts)
+    opts = opts or {}
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(w, 1)
+    local ui = { child = f, unfolded = {}, pages = {} }
+    -- What the rows see as their kit: the kit, but changes, folding and
+    -- painting go to this frame, and tooltips beside opts.anchor.
+    local host = setmetatable({ optionsUI = ui, optAnchor = opts.anchor, OnSettingsChanged = false },
+        { __index = kit })
+    local function Fit()
+        local h = ui.shown and ui.shown:GetHeight() or 1
+        if math.abs((f:GetHeight() or 0) - h) < 0.5 then return false end
+        f:SetHeight(h)
+        return true
+    end
+    function f.Paint()
+        local page = ui.shown
+        if not page then return end
+        Painted(host, page)
+        page.Relayout()
+        Fit()
+    end
+    local function Told(item, v)
+        if opts.changed then
+            local ok, err = pcall(opts.changed, item, v)
+            if not ok then geterrorhandler()(err) end
+        end
+        f.Paint()
+    end
+    function host:OptionChanged(item, v)
+        if item.set then
+            local ok, err = pcall(item.set, v)
+            if not ok then geterrorhandler()(err) end
+        else
+            item.tbl[item.key] = v
+        end
+        Told(item, v)
+    end
+    function host:RelayoutOptions()
+        if ui.shown then ui.shown.Relayout() end
+        if Fit() and opts.resized then
+            local ok, err = pcall(opts.resized, f:GetHeight())
+            if not ok then geterrorhandler()(err) end
+        end
+    end
+    -- (a colour picked in the game's colour picker comes this way)
+    function host:PaintOptions() Told(nil) end
+    ui.sections = Collect(kit, add, { buttons = opts.buttons, anchor = opts.anchor,
+        customChanged = function() Told(nil) end })
+    f.sections = ui.sections
+    function f.Show(i)
+        i = math.max(1, math.min(i or 1, #ui.sections))
+        local page = ui.pages[i]
+        if not page and ui.sections[i] then
+            page = MakePage(host, ui, true)
+            page.head:Hide()
+            page.SetItems(ui.sections[i].items)
+            ui.pages[i] = page
+        end
+        if ui.shown and ui.shown ~= page then ui.shown:Hide() end
+        ui.shown, f.current = page, i
+        if page then
+            page:Show()
+            f.Paint()
+        end
+    end
+    return f
 end
 
 function Kit:BuildOptions()
