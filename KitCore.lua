@@ -118,7 +118,11 @@ local addonName, ns = ...
 -- the rest.)
 ---------------------------------------------------------------------------
 
-local VERSION = 41
+-- From v42 a row of a settings table (S.Table) can have a dropdown in the
+-- part that opens under it (more = { { kind = "dropdown", ... } }), as on a
+-- page, not only tick boxes and chips.
+
+local VERSION = 42
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
@@ -7322,8 +7326,12 @@ function Kit:CollectOptions()
     --       dim = "show" (the column whose tick, off, greys the row),
     --       cells = { [colKey] = { tbl, key, default, fn, off = function } },
     --       more = { { kind = "check", tbl, key, name, tip, default, fn, when },
-    --                { kind = "chips", name, items = { { tbl, key, name, default, fn }, ... } } } },
+    --                { kind = "chips", name, items = { { tbl, key, name, default, fn }, ... } },
+    --                { kind = "dropdown", tbl, key, name, tip, default, list = { { value, label }, ... }, fn, when } } },
     --   } }
+    -- (Any item can use get/set functions in place of tbl and key. A dropdown
+    -- with more than four choices is a menu; up to four, a row of buttons if
+    -- they fit, as on a page.)
     -- A cell's off() saying true greys it out and it can't be clicked.
     function S.Table(spec)
         Add({ kind = "table", spec = spec, name = spec.name or "", tip = "" })
@@ -8105,6 +8113,8 @@ function ROW.table(kit, parent, item, w)
                 local p
                 if m.kind == "chips" then
                     p = Chips(kit, det, m, dw)
+                elseif m.kind == "dropdown" then
+                    p = ROW.dropdown(kit, det, m, dw)
                 else
                     p = ROW.check(kit, det, m, dw)
                 end
