@@ -121,8 +121,36 @@ local addonName, ns = ...
 -- From v42 a row of a settings table (S.Table) can have a dropdown in the
 -- part that opens under it (more = { { kind = "dropdown", ... } }), as on a
 -- page, not only tick boxes and chips.
+--
+-- From v43 the settings window is simpler to find your way round (the
+-- canvas Doug approved, Dec 2026). What a kit can ask for:
+--   S.Header(text, opts): opts.switch = { get, set, name, tip } puts the
+--     page's on/off switch beside its title (and "Off" by it in the list
+--     while it's off); opts.actions = { { text, tip, fn }, ... } are buttons
+--     on the title line (Move, Test, Reset...); opts.desc is one line under
+--     the title; opts.footer = true lists the page at the foot of the list
+--     (by Key bindings) instead of with the others; opts.mark = function
+--     saying true puts the profile mark by it in the list.
+--   S.Subheader(text, when, opts): opts.fold = true makes it a "More" row
+--     that names what's in it (opts.sum, a few words) and counts it;
+--     opts.tag = function returning a profile's name puts that name, with
+--     the profile mark, on the card (Kit Class: what a profile holds).
+--   S.Banner(text, when, button, fn): a blue line with a warning triangle at
+--     the top of the page (and the triangle by the page in the list), for a
+--     problem with a Fix it button. Blue, not red: it stays clear of the
+--     gold for colour-blind players, and the triangle says it without
+--     colour.
+--   S.Inline(): the next slider or dropdown sits on the line of the
+--     checkbox before it ("Close the kit by itself after [10s]").
+--   S.Custom(name, tip, make, opts): opts.tag as a Subheader's.
+--   A settings table row's opened part can hold a slider or a button too.
+-- Every page shows how many of its settings you've changed, with Reset
+-- page; a changed setting has a small gold dot. Kit Class can point a
+-- setting at a profile being edited (C.optRedirect) and lock one while it
+-- can't change (C.optLocked), and put its profile chip in the header
+-- (kit:OptionsHeaderExtra) and a line across the top (Kit:OptionsStrip).
 
-local VERSION = 42
+local VERSION = 43
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
@@ -138,6 +166,14 @@ _G.KitCore = C
 ns.Core = C
 C.version = VERSION
 C.build = BUILD
+-- Kit Core's own pictures (v43), in the folder this copy came in.
+C.MEDIA = "Interface\\AddOns\\" .. tostring(addonName) .. "\\Libs\\KitCore\\media\\"
+-- Settings kept somewhere else for now, and settings that can't change for
+-- now (v43, the settings window; Kit Class fills these): keyed by the table
+-- a setting lives in, each a function(key) giving get, set (redirect) or
+-- true (locked), or nothing for the table itself.
+C.optRedirect = C.optRedirect or {}
+C.optLocked = C.optLocked or {}
 
 -- The words on screen (KitCore.L), keyed by their English: Loc["Settings"]. A
 -- key with no translation comes back as itself, so English needs no entries
@@ -202,7 +238,6 @@ do
         Loc["Left-click for these settings, right-click to open the kit, drag to move it."] = "左键点击打开这些设置，右键点击打开套件，拖动可移动它。"
         Loc["Chat messages"] = "聊天消息"
         Loc["Notices in chat when something changes (pinned in place, always shown, snoozed and the like). Slash commands still answer in chat."] = "有变化时在聊天中提示（固定位置、始终显示、暂停提醒等）。斜杠命令仍会在聊天中回复。"
-        Loc["In combat"] = "战斗中"
         Loc["Hide the kit in combat"] = "战斗中隐藏套件"
         Loc["Hide the kit while you're in combat."] = "战斗中隐藏套件。"
         Loc["Drawers close after"] = "弹出栏关闭延迟"
@@ -262,7 +297,6 @@ do
         Loc["Put every slot back to its starting choice, and every list back in its starting order."] = "把每个栏位恢复为初始选择，每个列表恢复初始顺序。"
         Loc["Bars"] = "按钮条"
         Loc["Edit"] = "编辑"
-        Loc["Opens the kit and lets you drag its buttons. The shaded areas show where a button can go on the kit: drop it there, between two buttons or at an end. Drop a button away from the kit and it floats there, always shown. Drop another on it to make a bar, or between two to put it there. Drop a button on the kit's icon to put it back. Drag a bar by its box to move it. This character only; out of combat. Also in the kit's right-click menu."] = "打开套件并允许你拖动它的按钮。阴影区域显示按钮可以放在套件上的哪些位置：放到那里、两个按钮之间或末端。把按钮拖离套件，它就会浮动在那里并始终显示。再拖一个到它上面可组成一个按钮条，或拖到两个之间插入。把按钮拖到套件图标上可放回去。拖动按钮条的框可移动整个按钮条。仅限此角色；需脱离战斗。也可在套件的右键菜单中打开。"
         Loc["Spacing"] = "间距"
         Loc["Room between the buttons on a bar."] = "按钮条上按钮之间的间隔。"
         Loc["Reset to defaults"] = "恢复默认"
@@ -326,7 +360,6 @@ do
         Loc["Drop it on the kit to put it back."] = "拖到套件上可放回去。"
         Loc["Drop it away from the kit to float it."] = "拖离套件可让它浮动。"
         Loc["Bar"] = "按钮条"
-        Loc["Drag to move the whole bar."] = "拖动以移动整个按钮条。"
         Loc["On a bar"] = "放到按钮条上"
         Loc["Floating on its own"] = "单独浮动"
         Loc["Back in its place"] = "放回原位"
@@ -372,6 +405,35 @@ do
         Loc["Press Escape to unbind."] = "按 Esc 解除绑定。"
         Loc["Not bound"] = "未绑定"
         Loc["Press a key to bind."] = "按下一个键进行绑定。"
+        -- Settings window (v43)
+        Loc["How the kit behaves: whether it stays put, when it closes and when it fades."] = "套件的行为：是否固定、何时关闭、何时淡出。"
+        Loc["The kit"] = "套件"
+        Loc["after"] = "后"
+        Loc["More"] = "更多"
+        Loc["tuck at screen edge, chat messages, drawers in combat"] = "屏幕边缘收起、聊天消息、战斗中的抽屉"
+        Loc["chat messages, drawers in combat"] = "聊天消息、战斗中的抽屉"
+        Loc["Look & layout"] = "外观与布局"
+        Loc["How big the kit is, its center icon, and where its buttons go."] = "套件大小、中心图标，以及按钮的位置。"
+        Loc["Size and icon"] = "大小和图标"
+        Loc["Drag the kit's buttons to new spots round the kit, or off it to make bars. Drop one on the kit's icon to put it back. This character only; out of combat. Also in the kit's right-click menu."] = "把套件的按钮拖到套件周围的新位置，或拖出套件组成按钮条。拖回套件图标上即可放回。仅限此角色；需脱离战斗。也在套件的右键菜单中。"
+        Loc["More: fine sizes"] = "更多：精细大小"
+        Loc["center icon, buttons, spread"] = "中心图标、按钮、间距"
+        Loc["More: bars"] = "更多：按钮条"
+        Loc["spacing, put every button back"] = "间距、放回所有按钮"
+        Loc["More: other"] = "更多：其他"
+        Loc["where tooltips show, and more"] = "提示显示位置等"
+        Loc["where tooltips show"] = "提示显示位置"
+        Loc["One panel for every kit's reminders, anywhere on screen."] = "一个面板放所有套件的提醒，可放在屏幕任意位置。"
+        Loc["More: the panel (every kit)"] = "更多：面板（所有套件）"
+        Loc["rows or columns, size, spacing, snapping"] = "横排或竖排、大小、间距、吸附"
+        Loc["Saved in a profile"] = "保存在配置中"
+        Loc["The settings on this card belong to this profile. Everything without the mark is shared by every profile."] = "此卡片上的设置属于这个配置。没有此标记的设置所有配置共用。"
+        Loc["On"] = "开"
+        Loc["Off"] = "关"
+        Loc["Reset page"] = "重置本页"
+        Loc["Click again to reset"] = "再次点击以重置"
+        Loc["Put every setting on this page back to how it started. (Where things sit on screen has its own Reset.)"] = "把本页所有设置恢复为初始值。（屏幕上的位置有单独的重置。）"
+        Loc["%d changed"] = "%d 项已更改"
     elseif locale == "zhTW" then
         -- Traditional Chinese: made from the zhCN lines above by Warlock Kit's
         -- tools/make_zhtw.py. Change those (or its word list), not these.
@@ -425,7 +487,6 @@ do
         Loc["Left-click for these settings, right-click to open the kit, drag to move it."] = "左鍵點擊開啟這些設定，右鍵點擊開啟套件，拖曳可移動它。"
         Loc["Chat messages"] = "聊天訊息"
         Loc["Notices in chat when something changes (pinned in place, always shown, snoozed and the like). Slash commands still answer in chat."] = "有變化時在聊天中提示（固定位置、始終顯示、暫停提醒等）。斜線指令仍會在聊天中回覆。"
-        Loc["In combat"] = "戰鬥中"
         Loc["Hide the kit in combat"] = "戰鬥中隱藏套件"
         Loc["Hide the kit while you're in combat."] = "戰鬥中隱藏套件。"
         Loc["Drawers close after"] = "彈出欄關閉延遲"
@@ -485,7 +546,6 @@ do
         Loc["Put every slot back to its starting choice, and every list back in its starting order."] = "把每個欄位恢復為初始選擇，每個列表恢復初始順序。"
         Loc["Bars"] = "按鈕條"
         Loc["Edit"] = "編輯"
-        Loc["Opens the kit and lets you drag its buttons. The shaded areas show where a button can go on the kit: drop it there, between two buttons or at an end. Drop a button away from the kit and it floats there, always shown. Drop another on it to make a bar, or between two to put it there. Drop a button on the kit's icon to put it back. Drag a bar by its box to move it. This character only; out of combat. Also in the kit's right-click menu."] = "開啟套件並允許你拖曳它的按鈕。陰影區域顯示按鈕可以放在套件上的哪些位置：放到那裡、兩個按鈕之間或末端。把按鈕拖離套件，它就會浮動在那裡並始終顯示。再拖一個到它上面可組成一個按鈕條，或拖到兩個之間插入。把按鈕拖到套件圖示上可放回去。拖曳按鈕條的框可移動整個按鈕條。僅限此角色；需脫離戰鬥。也可在套件的右鍵選單中開啟。"
         Loc["Spacing"] = "間距"
         Loc["Room between the buttons on a bar."] = "按鈕條上按鈕之間的間隔。"
         Loc["Reset to defaults"] = "恢復預設"
@@ -549,7 +609,6 @@ do
         Loc["Drop it on the kit to put it back."] = "拖到套件上可放回去。"
         Loc["Drop it away from the kit to float it."] = "拖離套件可讓它浮動。"
         Loc["Bar"] = "按鈕條"
-        Loc["Drag to move the whole bar."] = "拖曳以移動整個按鈕條。"
         Loc["On a bar"] = "放到按鈕條上"
         Loc["Floating on its own"] = "單獨浮動"
         Loc["Back in its place"] = "放回原位"
@@ -595,6 +654,35 @@ do
         Loc["Press Escape to unbind."] = "按 Esc 解除綁定。"
         Loc["Not bound"] = "未綁定"
         Loc["Press a key to bind."] = "按下一個鍵進行綁定。"
+        -- Settings window (v43)
+        Loc["How the kit behaves: whether it stays put, when it closes and when it fades."] = "套件的行為：是否固定、何時關閉、何時淡出。"
+        Loc["The kit"] = "套件"
+        Loc["after"] = "後"
+        Loc["More"] = "更多"
+        Loc["tuck at screen edge, chat messages, drawers in combat"] = "螢幕邊緣收起、聊天訊息、戰鬥中的抽屜"
+        Loc["chat messages, drawers in combat"] = "聊天訊息、戰鬥中的抽屜"
+        Loc["Look & layout"] = "外觀與佈局"
+        Loc["How big the kit is, its center icon, and where its buttons go."] = "套件大小、中心圖示，以及按鈕的位置。"
+        Loc["Size and icon"] = "大小和圖示"
+        Loc["Drag the kit's buttons to new spots round the kit, or off it to make bars. Drop one on the kit's icon to put it back. This character only; out of combat. Also in the kit's right-click menu."] = "把套件的按鈕拖到套件周圍的新位置，或拖出套件組成按鈕條。拖回套件圖示上即可放回。僅限此角色；需脫離戰鬥。也在套件的右鍵選單中。"
+        Loc["More: fine sizes"] = "更多：精細大小"
+        Loc["center icon, buttons, spread"] = "中心圖示、按鈕、間距"
+        Loc["More: bars"] = "更多：按鈕條"
+        Loc["spacing, put every button back"] = "間距、放回所有按鈕"
+        Loc["More: other"] = "更多：其他"
+        Loc["where tooltips show, and more"] = "提示顯示位置等"
+        Loc["where tooltips show"] = "提示顯示位置"
+        Loc["One panel for every kit's reminders, anywhere on screen."] = "一個面板放所有套件的提醒，可放在螢幕任意位置。"
+        Loc["More: the panel (every kit)"] = "更多：面板（所有套件）"
+        Loc["rows or columns, size, spacing, snapping"] = "橫排或豎排、大小、間距、吸附"
+        Loc["Saved in a profile"] = "儲存在配置中"
+        Loc["The settings on this card belong to this profile. Everything without the mark is shared by every profile."] = "此卡片上的設定屬於這個配置。沒有此標記的設定所有配置共用。"
+        Loc["On"] = "開"
+        Loc["Off"] = "關"
+        Loc["Reset page"] = "重設本頁"
+        Loc["Click again to reset"] = "再次點擊以重設"
+        Loc["Put every setting on this page back to how it started. (Where things sit on screen has its own Reset.)"] = "把本頁所有設定恢復為初始值。（螢幕上的位置有單獨的重設。）"
+        Loc["%d changed"] = "%d 項已更改"
     end
 end
 
@@ -4715,22 +4803,29 @@ function Kit:SettingsList(S)
     end
 
     S.Group(Loc["Kit"])
-    S.Header(Loc["General"])
-    if S.Grid then S.Grid(2) end
-    S.Checkbox(db, "shown", (Loc["Show %s"]):format(self.name),
-        Loc["Turn off to hide the whole kit (its button and every slot) without uninstalling it."],
-        true, function() self:SetShownKit(db.shown) end)
-    S.Checkbox(db, "locked", Loc["Lock it in place"], Loc["Stop the kit from being dragged. Also in the kit's right-click menu."], false)
-    if self.Dock then
-        S.Checkbox(db, "edgeTuck", Loc["Tuck at screen edge"],
-            Loc["On a screen edge on its own, the kit slides half off the screen until you mouse over it. Turn off to keep it fully on the screen. In a tuck box it still tucks with the box."],
-            true, refresh)
+    -- (v43) General: Show is the page's switch; the rest in three cards, the
+    -- settings few people touch folded under More.
+    local function ShowKit(v)
+        db.shown = v and true or false
+        self:SetShownKit(db.shown)
     end
+    local showTip = Loc["Turn off to hide the whole kit (its button and every slot) without uninstalling it."]
+    if window then
+        S.Header(Loc["General"], {
+            switch = { get = function() return db.shown ~= false end, set = ShowKit,
+                name = (Loc["Show %s"]):format(self.name), tip = showTip },
+            desc = Loc["How the kit behaves: whether it stays put, when it closes and when it fades."],
+        })
+        S.Subheader(Loc["The kit"])
+    else
+        S.Header(Loc["General"])
+        S.Checkbox(db, "shown", (Loc["Show %s"]):format(self.name), showTip, true, function() self:SetShownKit(db.shown) end)
+    end
+    if S.Grid then S.Grid(2) end
+    S.Checkbox(db, "locked", Loc["Lock it in place"], Loc["Stop the kit from being dragged. Also in the kit's right-click menu."], false)
     S.Checkbox(db, "minimapButton", Loc["Minimap button"],
         Loc["Left-click for these settings, right-click to open the kit, drag to move it."], true,
         function() self:ApplyMinimap() end)
-    S.Checkbox(db, "chatNotices", Loc["Chat messages"],
-        Loc["Notices in chat when something changes (pinned in place, always shown, snoozed and the like). Slash commands still answer in chat."], true)
     if S.Grid then S.Grid(1) end
     if cfg.GeneralSettings then cfg.GeneralSettings(self, S) end
     if cfg.mute and cfg.mute ~= "own" then
@@ -4741,18 +4836,14 @@ function Kit:SettingsList(S)
     S.Checkbox(db, "autoClose", Loc["Close the kit by itself"],
         Loc["The kit closes on its own a while after you open it. The time starts again whenever the mouse is on the kit or a drawer is open, so it won't close while you're using it. In combat it closes as the fight ends."],
         false, function() self:ArmOpenFade() end)
+    if S.Inline then S.Inline() end
     if S.Only then S.Only(function() return db.autoClose and true or false end) end
-    S.Slider(db, "autoCloseAfter", Loc["Close after"], Loc["How long the kit stays open (after the mouse last left it) before it closes by itself."],
+    S.Slider(db, "autoCloseAfter", S.Inline and Loc["after"] or Loc["Close after"], Loc["How long the kit stays open (after the mouse last left it) before it closes by itself."],
         10, 3, 60, 1, function(v) return ("%ds"):format(v) end, function() self:ArmOpenFade() end)
-    S.Subheader(Loc["In combat"])
     if not self.cfg.alwaysHideInCombat then
         S.Checkbox(db, "hideInCombat", Loc["Hide the kit in combat"], Loc["Hide the kit while you're in combat."], false,
             function() self:ApplyCombatHide() end)
     end
-    S.Slider(db, "flyoutHide", Loc["Drawers close after"],
-        Loc["In combat a drawer can't close when you click elsewhere, so it closes by itself this long after the mouse leaves it and its slot."],
-        0.5, 0.2, 2, 0.1, function(v) return ("%.1fs"):format(v) end)
-    if cfg.CombatSettings then cfg.CombatSettings(self, S) end
 
     S.Subheader(Loc["Fading"])
     local rearm = function() self:ArmOpenFade() self:ApplyFade() end
@@ -4783,28 +4874,41 @@ function Kit:SettingsList(S)
             Loc["With the kit open, it and its slots fade once the mouse has been off them for a while. They stay open, and come back when you mouse over them."],
             false, rearm)
     end
-    if S.Only then S.Only(function() return db.fadeOpen and true or false end) end
-    S.Slider(db, "fadeOpenAfter", Loc["Fade an open kit after"],
-        Loc["How long the mouse has to be off the open kit before it fades."],
-        5, 1, 30, 1, function(v) return ("%ds"):format(v) end, rearm)
     if S.Only then S.Only(Fading) end
     S.Slider(db, "fadeAmount", Loc["How faded"],
         Loc["How see-through the kit's slots get when it fades: 0% is gone until you mouse over. The kit button fades half as much, so you can still find it."],
         0.4, 0, 0.9, 0.05, function(v) return ("%d%%"):format(math.floor(v * 100 + 0.5)) end, function() self:ApplyFade() end)
+    if S.Only then S.Only(function() return db.fadeOpen and true or false end) end
+    S.Slider(db, "fadeOpenAfter", Loc["Fade an open kit after"],
+        Loc["How long the mouse has to be off the open kit before it fades."],
+        5, 1, 30, 1, function(v) return ("%ds"):format(v) end, rearm)
+
+    S.Subheader(Loc["More"], nil, { fold = true,
+        sum = self.Dock and Loc["tuck at screen edge, chat messages, drawers in combat"] or Loc["chat messages, drawers in combat"] })
+    if self.Dock then
+        S.Checkbox(db, "edgeTuck", Loc["Tuck at screen edge"],
+            Loc["On a screen edge on its own, the kit slides half off the screen until you mouse over it. Turn off to keep it fully on the screen. In a tuck box it still tucks with the box."],
+            true, refresh)
+    end
+    S.Checkbox(db, "chatNotices", Loc["Chat messages"],
+        Loc["Notices in chat when something changes (pinned in place, always shown, snoozed and the like). Slash commands still answer in chat."], true)
+    S.Slider(db, "flyoutHide", Loc["Drawers close after"],
+        Loc["In combat a drawer can't close when you click elsewhere, so it closes by itself this long after the mouse leaves it and its slot."],
+        0.5, 0.2, 2, 0.1, function(v) return ("%.1fs"):format(v) end)
+    if cfg.CombatSettings then cfg.CombatSettings(self, S) end
 
     -- The kit's own pages, right after General (v24).
     if cfg.FirstSettings then cfg.FirstSettings(self, S) end
 
-    S.Header(Loc["Look"])
-    S.Subheader(Loc["Size"])
+    -- (v43) Look and Bars are one page: size and the center icon, the
+    -- layout with Edit layout, and the finer sizes folded under More.
+    S.Header(window and Loc["Look & layout"] or Loc["Look"], window and {
+        desc = Loc["How big the kit is, its center icon, and where its buttons go."],
+    } or nil)
+    S.Subheader(window and Loc["Size and icon"] or Loc["Size"])
     S.Slider(db, "scale", Loc["Whole kit"], Loc["The whole kit: the center icon, the buttons round it and the space between them."], 1, 0.6, 1.6, 0.05, pct,
         function() self:ApplyPosition() end)
-    S.Slider(db, "kitSize", Loc["Center icon"], Loc["Just the icon in the middle: the buttons round it stay where they are."],
-        1, 0.5, 1, 0.05, pct, function() self:ApplyPosition() end)
-    S.Slider(db, "buttonSize", Loc["Buttons"], Loc["Just the buttons round the center icon: each gets smaller in its place, so they spread out a little."],
-        1, 0.6, 1, 0.05, pct, function() self:ApplyPosition() end)
-    S.Slider(db, "spread", Loc["Spread"], Loc["How far the buttons sit from the center icon: lower brings them in close, higher spreads them out."],
-        1, 0.8, 1.5, 0.05, pct, function() self:Refresh(false) self:ApplyPosition() end)
+    if cfg.LookSettings then cfg.LookSettings(self, S) end
     S.Subheader(Loc["Layout"])
     S.Dropdown(db, "facing", Loc["Buttons open toward"],
         Loc["Which way the slots lay out round the kit while it's floating. On a screen edge they always face the middle of the screen."],
@@ -4814,6 +4918,30 @@ function Kit:SettingsList(S)
             { "left", Loc["Left"] },
             { "right", Loc["Right"] },
         }, function() self:SetFacing(db.facing) end)
+    if cfg.divider then
+        S.Checkbox(db, "showLine", Loc["Show the line"],
+            Loc["The line between the buttons round the kit and the row under it. Turn off to hide it; the buttons stay where they are. It still shows while you edit the layout, to drop buttons under it."],
+            true, function() self:PaintLine() end)
+    end
+    if cfg.bars then
+        S.Button(Loc["Edit layout"], Loc["Edit"], Loc["Drag the kit's buttons to new spots round the kit, or off it to make bars. Drop one on the kit's icon to put it back. This character only; out of combat. Also in the kit's right-click menu."],
+            function() self:ToggleEdit() end)
+    end
+    S.Subheader(window and Loc["More: fine sizes"] or Loc["Size"], nil, { fold = true, sum = Loc["center icon, buttons, spread"] })
+    S.Slider(db, "kitSize", Loc["Center icon"], Loc["Just the icon in the middle: the buttons round it stay where they are."],
+        1, 0.5, 1, 0.05, pct, function() self:ApplyPosition() end)
+    S.Slider(db, "buttonSize", Loc["Buttons"], Loc["Just the buttons round the center icon: each gets smaller in its place, so they spread out a little."],
+        1, 0.6, 1, 0.05, pct, function() self:ApplyPosition() end)
+    S.Slider(db, "spread", Loc["Spread"], Loc["How far the buttons sit from the center icon: lower brings them in close, higher spreads them out."],
+        1, 0.8, 1.5, 0.05, pct, function() self:Refresh(false) self:ApplyPosition() end)
+    if cfg.bars then
+        S.Subheader(window and Loc["More: bars"] or Loc["Bars"], nil, { fold = true, sum = Loc["spacing, put every button back"] })
+        S.Slider(db, "barGap", Loc["Spacing"], Loc["Room between the buttons on a bar."],
+            4, 0, 16, 1, function(v) return tostring(v) end, refresh)
+        S.Button(Loc["Layout"], Loc["Reset to defaults"], Loc["Put every button back where it started: off the bars, and the kit's own buttons in their usual places and order."], function() self:ResetLayout() end)
+    end
+    S.Subheader(window and Loc["More: other"] or Loc["Tooltips"], nil, { fold = true,
+        sum = cfg.LookMoreSettings and Loc["where tooltips show, and more"] or Loc["where tooltips show"] })
     if window then
         S.Choice(Loc["Tooltips"], Loc["Where a slot's tooltip shows: beside the slot, or where the game normally puts tooltips."],
             { { "beside", Loc["Beside the slot"] }, { "default", Loc["Game's spot"] } },
@@ -4823,12 +4951,7 @@ function Kit:SettingsList(S)
         S.Checkbox(db, "tooltipDefault", Loc["Default tooltip position"],
             Loc["Show slot tooltips where the game normally shows tooltips, instead of beside the slot."], false)
     end
-    if cfg.divider then
-        S.Checkbox(db, "showLine", Loc["Show the line"],
-            Loc["The line between the buttons round the kit and the row under it. Turn off to hide it; the buttons stay where they are. It still shows while you edit the layout, to drop buttons under it."],
-            true, function() self:PaintLine() end)
-    end
-    if cfg.LookSettings then cfg.LookSettings(self, S) end
+    if cfg.LookMoreSettings then cfg.LookMoreSettings(self, S) end
 
     if not (cfg.buttonTable and window) then
         S.Header(Loc["Pinned buttons"])
@@ -4847,16 +4970,6 @@ function Kit:SettingsList(S)
         end)
     end
 
-    -- Bars (v23), for a kit that has them.
-    if cfg.bars then
-        S.Header(Loc["Bars"])
-        S.Button(Loc["Edit layout"], Loc["Edit"], Loc["Opens the kit and lets you drag its buttons. The shaded areas show where a button can go on the kit: drop it there, between two buttons or at an end. Drop a button away from the kit and it floats there, always shown. Drop another on it to make a bar, or between two to put it there. Drop a button on the kit's icon to put it back. Drag a bar by its box to move it. This character only; out of combat. Also in the kit's right-click menu."],
-            function() self:ToggleEdit() end)
-        S.Slider(db, "barGap", Loc["Spacing"], Loc["Room between the buttons on a bar."],
-            4, 0, 16, 1, function(v) return tostring(v) end, refresh)
-        S.Button(Loc["Layout"], Loc["Reset to defaults"], Loc["Put every button back where it started: off the bars, and the kit's own buttons in their usual places and order."], function() self:ResetLayout() end)
-    end
-
     -- The reminder panel (v21): whether this kit uses it, and which of its
     -- reminders go there, are this kit's own; the panel's layout and spot are
     -- shared by every kit. Its own page: in the "Kit" group for a kit with a
@@ -4867,17 +4980,45 @@ function Kit:SettingsList(S)
     local function PanelSection()
         if panelDone then return end
         panelDone = true
-        S.Header(Loc["Reminder panel"])
         local rp = db.reminderPanel
         local shared = function() C.SharePanel(rp) end
-        S.Checkbox(rp, "on", (Loc["Put %s's reminders in the panel"]):format(self.name),
-            (Loc["One panel for all your kits that you can put anywhere. With this on and %s closed, its reminders show there, full size, instead of beside the kit. They stay in the panel while the kit is open too (and in their places in the kit). Each kit has its own switch, so some kits' reminders can be in the panel and others by their kit."]):format(self.name)
-                .. " " .. (cfg.panelPinned and Loc["A pinned button stays by its kit, and its reminder shows in the panel too."] or Loc["A pinned button always stays by its kit."]),
-            false, shared, "panelOn")
+        local onTip = (Loc["One panel for all your kits that you can put anywhere. With this on and %s closed, its reminders show there, full size, instead of beside the kit. They stay in the panel while the kit is open too (and in their places in the kit). Each kit has its own switch, so some kits' reminders can be in the panel and others by their kit."]):format(self.name)
+            .. " " .. (cfg.panelPinned and Loc["A pinned button stays by its kit, and its reminder shows in the panel too."] or Loc["A pinned button always stays by its kit."])
+        local placeTip = Loc["Shows a grid and the panel's box of buttons: drag it where you want it. It snaps to the grid, the middle of the screen and your kit buttons; hold Shift to place it freely."]
         local panelOn = function() return rp.on and true or false end
-        S.Subheader(Loc["The panel (every kit)"], panelOn)
-        S.Button(Loc["Place the panel"], Loc["Move"], Loc["Shows a grid and the panel's box of buttons: drag it where you want it. It snaps to the grid, the middle of the screen and your kit buttons; hold Shift to place it freely."],
-            function() C.TogglePanelUnlocked(self) end)
+        if window then
+            -- (v43) The kit's switch for the panel is the page's; Place the
+            -- panel is on the title line; which reminders go there comes
+            -- first, and the panel's own layout (every kit's) folds away.
+            S.Header(Loc["Reminder panel"], {
+                switch = { get = panelOn, set = function(v) rp.on = v and true or false shared() end,
+                    name = (Loc["Put %s's reminders in the panel"]):format(self.name), tip = onTip },
+                actions = { { text = Loc["Place the panel"], tip = placeTip, fn = function() C.TogglePanelUnlocked(self) end } },
+                desc = Loc["One panel for every kit's reminders, anywhere on screen."],
+            })
+        else
+            S.Header(Loc["Reminder panel"])
+            S.Checkbox(rp, "on", (Loc["Put %s's reminders in the panel"]):format(self.name), onTip, false, shared, "panelOn")
+        end
+        local pops = {}
+        for _, slot in ipairs(listed) do
+            if not slot.noPanel and slot.Pop then pops[#pops + 1] = slot end
+        end
+        if #pops > 0 then
+            S.Subheader(Loc["Reminders in the panel"], panelOn)
+            if S.Grid then S.Grid(2) end
+            for _, slot in ipairs(pops) do
+                S.Checkbox(db.panelSlots, slot.key, slot.label,
+                    Loc["When it pops out with the kit closed (missing or wanted), it shows in the panel."] .. " " .. (cfg.panelPinned and Loc["Pinned, it shows in the panel too, and stays by the kit."] or Loc["Pinned, it stays by the kit."]),
+                    self:PanelDefault(slot), refresh, "panel_" .. slot.key)
+            end
+            if S.Grid then S.Grid(1) end
+        end
+        S.Subheader(window and Loc["More: the panel (every kit)"] or Loc["The panel (every kit)"], panelOn,
+            { fold = window and true or nil, sum = Loc["rows or columns, size, spacing, snapping"] })
+        if not window then
+            S.Button(Loc["Place the panel"], Loc["Move"], placeTip, function() C.TogglePanelUnlocked(self) end)
+        end
         S.Dropdown(rp, "layout", Loc["Layout"], Loc["Rows: buttons side by side, then a new row. Columns: one under another, then a new column."],
             "row", { { "row", Loc["Rows"] }, { "column", Loc["Columns"] } }, shared)
         if S.Only then S.Only(function() return rp.layout ~= "column" end) end
@@ -4899,20 +5040,6 @@ function Kit:SettingsList(S)
         if S.Only then S.Only(function() return rp.snap ~= false end) end
         S.Slider(rp, "grid", Loc["Grid size"], Loc["How far apart the grid's lines are while placing it."],
             16, 8, 32, 8, function(v) return tostring(v) end, shared)
-        local pops = {}
-        for _, slot in ipairs(listed) do
-            if not slot.noPanel and slot.Pop then pops[#pops + 1] = slot end
-        end
-        if #pops > 0 then
-            S.Subheader(Loc["Reminders in the panel"], panelOn)
-            if S.Grid then S.Grid(2) end
-            for _, slot in ipairs(pops) do
-                S.Checkbox(db.panelSlots, slot.key, slot.label,
-                    Loc["When it pops out with the kit closed (missing or wanted), it shows in the panel."] .. " " .. (cfg.panelPinned and Loc["Pinned, it shows in the panel too, and stays by the kit."] or Loc["Pinned, it stays by the kit."]),
-                    self:PanelDefault(slot), refresh, "panel_" .. slot.key)
-            end
-            if S.Grid then S.Grid(1) end
-        end
     end
     if cfg.buttonTable and window then PanelSection() end
 
@@ -4930,9 +5057,9 @@ function Kit:SettingsList(S)
     -- (the panel's section goes in when the section after "Reminders" starts)
     local afterReminders = false
     local KS = setmetatable({}, { __index = S })
-    function KS.Header(text)
+    function KS.Header(text, opts)
         if afterReminders then afterReminders = false PanelSection() end
-        S.Header(text)
+        S.Header(text, opts)
         if text == "Reminders" or text == Loc["Reminders"] then afterReminders = true end
     end
     function KS.Group(text)
@@ -7234,13 +7361,27 @@ end
 -- of the items after it; the window draws each group as a card.
 function Kit:CollectOptions()
     local sections, cur, pending, pendingSub, when, group = {}, nil, nil, nil, nil, nil
-    local itemWhen, cols
+    local itemWhen, cols, headOpts, inlineNext, lastItem
     local function Add(item)
         if pending or not cur then
             cur = { title = pending or self.name, items = {}, group = group }
+            if headOpts then
+                cur.switch, cur.actions, cur.desc = headOpts.switch, headOpts.actions, headOpts.desc
+                cur.footer, cur.mark = headOpts.footer, headOpts.mark
+            end
             sections[#sections + 1] = cur
-            pending = nil
+            pending, headOpts = nil, nil
         end
+        -- (S.Inline: on the line of the checkbox before it, v43)
+        if inlineNext then
+            inlineNext = nil
+            if lastItem and lastItem.kind == "check" and lastItem.section == cur and not pendingSub
+                and (item.kind == "slider" or item.kind == "dropdown") then
+                item.inline = lastItem
+                lastItem.joined = item
+            end
+        end
+        lastItem = item
         if pendingSub then
             pendingSub.when = when
             pendingSub.section = cur
@@ -7262,13 +7403,27 @@ function Kit:CollectOptions()
     local S = { window = true }
     -- The next setting only shows while fn says true.
     function S.Only(fn) itemWhen = fn end
-    function S.Header(text) pending, pendingSub, when, cols = text, nil, nil, nil end
+    -- A page. opts (v43): switch, actions, desc, footer, mark (see the top
+    -- of the file).
+    function S.Header(text, opts) pending, pendingSub, when, cols, headOpts = text, nil, nil, nil, opts end
     -- A group inside a section, drawn as a card under its title. when
     -- (optional): a function; the group only shows while it says true
     -- (settings for one style, say). opts.fold: the group starts folded away
-    -- under its title, for settings few people need (click the title).
+    -- under its title, for settings few people need (click the title); from
+    -- v43 it's a "More" row naming what's in it (opts.sum) with a count.
+    -- opts.tag (v43): a function giving a profile's name for the card.
     function S.Subheader(text, w, opts)
-        pendingSub, when, cols = { kind = "sub", name = text, fold = opts and opts.fold or nil }, w, nil
+        pendingSub, when, cols = { kind = "sub", name = text, fold = opts and opts.fold or nil,
+            sum = opts and opts.sum or nil, tag = opts and opts.tag or nil }, w, nil
+    end
+    -- The next slider or dropdown goes on the line of the checkbox just
+    -- before it (v43).
+    function S.Inline() inlineNext = true end
+    -- A problem with the page's settings (v43): a blue line with a warning
+    -- triangle, shown while when() says true, with a button that fixes it.
+    function S.Banner(text, w, button, fn)
+        if w then itemWhen = w end
+        Add({ kind = "banner", name = "", tip = text, text = button, fn = fn })
     end
     -- A label over the next sections in the window's list down the left.
     function S.Group(text) group = text end
@@ -7346,30 +7501,74 @@ function Kit:CollectOptions()
     -- finds it by; the frame shows its own tooltips. The window's only: a
     -- kit with the game's options page too can check S.window and give
     -- that page plain settings instead.
-    function S.Custom(name, tip, make)
-        Add({ kind = "custom", name = name or "", tip = tip or "", make = make })
+    -- opts.tag (v43): as a Subheader's, for a custom frame on a page of its
+    -- own card (a function giving a profile's name).
+    function S.Custom(name, tip, make, opts)
+        Add({ kind = "custom", name = name or "", tip = tip or "", make = make, tag = opts and opts.tag or nil })
     end
     self:SettingsList(S)
     return sections
 end
 
+-- Where a setting is kept for now (v43): in its table, or wherever Kit Class
+-- has pointed that table (a profile being edited, not in use).
+local function Redirect(item)
+    local r = item.tbl and item.key ~= nil and C.optRedirect[item.tbl]
+    if not r then return nil end
+    local ok, get, set = pcall(r, item.key)
+    if ok and get then return get, set end
+    return nil
+end
+
 local function Value(item)
     if item.get then return item.get() end
-    local v = item.tbl[item.key]
+    local get = Redirect(item)
+    local v
+    if get then v = get() else v = item.tbl[item.key] end
     if v == nil then v = item.default end
     return v
+end
+
+-- A setting that can't change for now (v43: the profile in use, in combat).
+local function Locked(item)
+    local f = item and (item.locked or (item.tbl and C.optLocked[item.tbl]))
+    if not f then return false end
+    local ok, v = pcall(f, item.key)
+    return ok and v and true or false
+end
+C.OptLocked = Locked
+
+-- Moved off where it started (v43): a gold dot by it, and a count on its
+-- page. Only settings that know their start (a table, a key and a default).
+local function Changed(item)
+    if item.default == nil or not item.tbl or item.key == nil then return false end
+    if item.kind and item.kind ~= "check" and item.kind ~= "slider" and item.kind ~= "dropdown" then return false end
+    local v = Value(item)
+    if type(v) == "number" and type(item.default) == "number" then return math.abs(v - item.default) > 1e-6 end
+    if type(item.default) == "boolean" then return (v and true or false) ~= item.default end
+    return v ~= item.default
 end
 
 -- A change from the window: store it, run its follow-up, and keep the
 -- game's options page in step.
 function Kit:OptionChanged(item, v)
+    if Locked(item) then
+        self:Print(Loc["That can only change out of combat."], true)
+        self:PaintOptions()
+        return
+    end
+    local _, rset = Redirect(item)
     if item.set then
         local ok, err = pcall(item.set, v)
+        if not ok then geterrorhandler()(err) end
+    elseif rset then
+        -- (a profile not in use: kept there, the kit's own settings untouched)
+        local ok, err = pcall(rset, v)
         if not ok then geterrorhandler()(err) end
     else
         item.tbl[item.key] = v
     end
-    if item.fn then
+    if item.fn and not rset then
         local ok, err = pcall(item.fn, v)
         if not ok then geterrorhandler()(err) end
     end
@@ -7461,6 +7660,151 @@ local function TickBox(parent)
     return box
 end
 
+-- v43 pieces: warnings are blue (#56B4E9), clear of the gold for colour-
+-- blind players and always with the triangle; a profile not in use is
+-- violet, always with the profile mark. Neither leans on colour alone.
+local BLUE = { 0.34, 0.71, 0.91 }
+local VIOLET = { 0.73, 0.64, 0.92 }
+local MARK_RGB = { 0.91, 0.89, 0.96 }
+
+local function ColorEdge(f, c, a)
+    for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" },
+        { "TOPLEFT", "BOTTOMLEFT", true }, { "TOPRIGHT", "BOTTOMRIGHT", true } }) do
+        local t = f:CreateTexture(nil, "BORDER")
+        t:SetPoint(e[1])
+        t:SetPoint(e[2])
+        if e[3] then t:SetWidth(1) else t:SetHeight(1) end
+        t:SetColorTexture(c[1], c[2], c[3], a or 1)
+    end
+end
+C.ColorEdge = ColorEdge
+
+-- The warning triangle and the profile mark, as small textures.
+local function WarnIcon(parent, size)
+    local t = parent:CreateTexture(nil, "OVERLAY")
+    t:SetSize(size or 14, size or 14)
+    t:SetTexture(C.MEDIA .. "warn")
+    return t
+end
+local function MarkIcon(parent, size)
+    local t = parent:CreateTexture(nil, "OVERLAY")
+    t:SetSize(size or 12, size or 12)
+    t:SetTexture(C.MEDIA .. "mark")
+    t:SetVertexColor(MARK_RGB[1], MARK_RGB[2], MARK_RGB[3])
+    return t
+end
+C.WarnIcon, C.MarkIcon = WarnIcon, MarkIcon
+
+-- A profile's name with its mark, in a thin outline (on a card that a
+-- profile holds).
+local function Tag(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetHeight(16)
+    ColorEdge(f, MARK_RGB, 0.45)
+    f.mark = MarkIcon(f, 10)
+    f.mark:SetPoint("LEFT", 5, 0)
+    f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.text:SetPoint("LEFT", f.mark, "RIGHT", 3, 0)
+    f.text:SetTextColor(MARK_RGB[1], MARK_RGB[2], MARK_RGB[3])
+    function f.Set(name)
+        if not name or name == "" then f:Hide() return end
+        f.text:SetText(name)
+        f:SetWidth(math.floor(f.text:GetStringWidth()) + 24)
+        f:Show()
+    end
+    f:EnableMouse(true)
+    f:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(Loc["Saved in a profile"], 1, 0.82, 0)
+        GameTooltip:AddLine(Loc["The settings on this card belong to this profile. Everything without the mark is shared by every profile."], 0.9, 0.9, 0.9, true)
+        GameTooltip:Show()
+    end)
+    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return f
+end
+C.Tag = Tag
+
+-- A small gold dot: this setting isn't where it started.
+local function ChangedDot(parent)
+    local t = parent:CreateTexture(nil, "OVERLAY")
+    t:SetSize(6, 6)
+    t:SetTexture(C.MEDIA .. "dot")
+    t:SetVertexColor(1, 0.82, 0.35)
+    t:Hide()
+    return t
+end
+
+-- An on/off switch with the word beside it, so it never rests on colour.
+local function Switch(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(70, 20)
+    local track = CreateFrame("Frame", nil, b)
+    track:SetSize(34, 18)
+    track:SetPoint("LEFT")
+    track:EnableMouse(false)
+    Well(track, 0.7)
+    local fill = track:CreateTexture(nil, "ARTWORK")
+    fill:SetPoint("TOPLEFT", 1, -1)
+    fill:SetPoint("BOTTOMRIGHT", -1, 1)
+    fill:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.9)
+    local knob = track:CreateTexture(nil, "OVERLAY")
+    knob:SetSize(12, 12)
+    knob:SetTexture(C.MEDIA .. "dot")
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.text:SetPoint("LEFT", track, "RIGHT", 6, 0)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(track)
+    hl:SetColorTexture(1, 1, 1, 0.08)
+    function b.Set(on)
+        fill:SetShown(on and true or false)
+        knob:ClearAllPoints()
+        knob:SetPoint(on and "RIGHT" or "LEFT", on and -3 or 3, 0)
+        if on then knob:SetVertexColor(0.1, 0.07, 0.03) else knob:SetVertexColor(0.55, 0.52, 0.48) end
+        b.text:SetText(on and Loc["On"] or Loc["Off"])
+    end
+    return b
+end
+
+-- The line under a page's title (v43): its switch, its buttons, how many of
+-- its settings you've changed and Reset page.
+local function RunSafe(fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok then geterrorhandler()(err) end
+    return ok
+end
+
+-- A problem with the page's settings: a blue line with the triangle and a
+-- button that fixes it (S.Banner).
+function ROW.banner(kit, parent, item, w)
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetWidth(w)
+    local bg = row:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0.047, 0.122, 0.173, 0.95)
+    ColorEdge(row, BLUE, 1)
+    local icon = WarnIcon(row, 16)
+    icon:SetPoint("LEFT", 8, 0)
+    local roomR = 10
+    if item.text and item.fn then
+        local b = GoldButton(row, item.text)
+        b.text:SetTextColor(0.62, 0.85, 1)
+        b:SetPoint("RIGHT", -6, 0)
+        b:SetScript("OnClick", function()
+            RunSafe(item.fn)
+            if kit.optionsUI then kit:PaintOptions() end
+        end)
+        roomR = b:GetWidth() + 14
+    end
+    local fs = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", icon, "RIGHT", 8, 0)
+    fs:SetWidth(w - 32 - roomR)
+    fs:SetJustifyH("LEFT")
+    fs:SetText(item.tip)
+    row:SetHeight(math.max(30, math.ceil(fs:GetStringHeight()) + 14))
+    function row.Paint() end
+    return row
+end
+
 function ROW.check(kit, parent, item, w)
     local row = CreateFrame("Button", nil, parent)
     row:SetWidth(w)
@@ -7481,6 +7825,7 @@ function ROW.check(kit, parent, item, w)
 end
 
 function ROW.slider(kit, parent, item, w)
+    local SLIDER_W = item.inline and 90 or SLIDER_W -- (v43: shorter on a checkbox's line)
     local row = CreateFrame("Frame", nil, parent)
     row:SetWidth(w)
     row:EnableMouse(true)
@@ -7861,7 +8206,7 @@ end
 function ROW.sub(kit, parent, item, w)
     local row = CreateFrame("Button", nil, parent)
     row:SetWidth(w)
-    row:SetHeight(18)
+    row:SetHeight(item.fold and 22 or 18)
     local x = 0
     if item.fold then
         row.arrow = row:CreateTexture(nil, "OVERLAY")
@@ -7886,10 +8231,44 @@ function ROW.sub(kit, parent, item, w)
     local text = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     text:SetPoint("LEFT", x, 0)
     text:SetText(item.name)
+    -- (v43) A "More" row says what's in it and how many, and whether any of
+    -- them is changed; a card a profile holds carries the profile's name.
+    local tw = math.ceil(text:GetStringWidth())
+    if item.fold then
+        row.count = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        row.count:SetPoint("RIGHT", -2, 0)
+        row.cdot = ChangedDot(row)
+        row.cdot:SetPoint("RIGHT", row.count, "LEFT", -6, 0)
+        if item.sum and item.sum ~= "" then
+            row.sum = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            row.sum:SetPoint("LEFT", text, "RIGHT", 8, 0)
+            row.sum:SetPoint("RIGHT", row.cdot, "LEFT", -6, 0)
+            row.sum:SetJustifyH("LEFT")
+            row.sum:SetWordWrap(false)
+            row.sum:SetText(item.sum)
+        end
+    end
+    if item.tag then
+        row.tag = Tag(row)
+        row.tag:SetPoint("LEFT", x + tw + 10, 0)
+        if row.sum then row.sum:SetPoint("LEFT", row.tag, "RIGHT", 8, 0) end
+    end
+    -- How many settings it holds (shown ones) and how many are changed: the
+    -- page sets these as it lays the card out.
+    function row.SetCount(n, changed)
+        if row.count then
+            row.count:SetText(n and n > 0 and tostring(n) or "")
+            row.cdot:SetShown(changed and changed > 0 and true or false)
+        end
+    end
     function row.Paint()
         if row.arrow then
             local open = kit.optionsUI.unfolded[FoldKey(item)]
             if row.arrow.SetRotation then row.arrow:SetRotation(open and 0 or math.pi / 2) end
+        end
+        if row.tag then
+            local ok, name = pcall(item.tag)
+            row.tag.Set(ok and name or nil)
         end
     end
     return row
@@ -8115,6 +8494,10 @@ function ROW.table(kit, parent, item, w)
                     p = Chips(kit, det, m, dw)
                 elseif m.kind == "dropdown" then
                     p = ROW.dropdown(kit, det, m, dw)
+                elseif m.kind == "slider" then
+                    p = ROW.slider(kit, det, m, dw) -- (v43)
+                elseif m.kind == "button" then
+                    p = ROW.button(kit, det, m, dw) -- (v43)
                 else
                     p = ROW.check(kit, det, m, dw)
                 end
@@ -8187,7 +8570,7 @@ function ROW.table(kit, parent, item, w)
                         off = ok and o and true or false
                     end
                     b.off = off
-                    b:SetAlpha(off and 0.3 or 1)
+                    b:SetAlpha((off or Locked(b.cell)) and 0.3 or 1)
                 end
                 if L.arrow and L.arrow.SetRotation then L.arrow:SetRotation(L.open and 0 or math.pi / 2) end
                 L.openBg:SetShown(L.open and true or false)
@@ -8215,8 +8598,133 @@ local function MakePage(kit, ui)
     line:SetPoint("TOPRIGHT", 0, -26)
     line:SetHeight(1)
     line:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.25)
+    page.top = 38
     local rowFor, cardFor = {}, {}
     page.rows, page.blocks = {}, {}
+
+    -- (v43) The title line: the page's switch beside the title, its buttons
+    -- at the right; under it, a line about the page, how many of its
+    -- settings are changed, and Reset page.
+    local sec
+    page.switch = Switch(page)
+    page.switch:SetPoint("LEFT", page.head, "RIGHT", 12, 0)
+    page.switch:Hide()
+    page.switch:SetScript("OnClick", function()
+        if not (sec and sec.switch) then return end
+        local ok, on = pcall(sec.switch.get)
+        RunSafe(sec.switch.set, not (ok and on))
+        if kit.OnSettingsChanged then pcall(kit.OnSettingsChanged) end
+        kit:PaintOptions()
+    end)
+    page.switch:SetScript("OnEnter", function(self)
+        if not (sec and sec.switch) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(sec.switch.name or sec.title, 1, 0.82, 0)
+        if sec.switch.tip and sec.switch.tip ~= "" then GameTooltip:AddLine(sec.switch.tip, 0.9, 0.9, 0.9, true) end
+        GameTooltip:Show()
+    end)
+    page.switch:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    page.actions = {}
+    page.desc = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    page.desc:SetPoint("TOPLEFT", 0, -26)
+    page.desc:SetJustifyH("LEFT")
+    page.desc:Hide()
+    page.reset = GoldButton(page, Loc["Reset page"], 18)
+    page.reset:Hide()
+    page.changed = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    page.changed:SetPoint("RIGHT", page.reset, "LEFT", -8, 0)
+    local resetArmed
+    page.reset:SetScript("OnClick", function(b)
+        if not resetArmed then
+            resetArmed = true
+            b.text:SetText(Loc["Click again to reset"])
+            b:SetWidth(math.floor(b.text:GetStringWidth() + 24))
+            if C_Timer then C_Timer.After(3, function()
+                resetArmed = nil
+                b.text:SetText(Loc["Reset page"])
+                b:SetWidth(math.floor(b.text:GetStringWidth() + 24))
+            end) end
+            return
+        end
+        resetArmed = nil
+        b.text:SetText(Loc["Reset page"])
+        b:SetWidth(math.floor(b.text:GetStringWidth() + 24))
+        page.ResetAll()
+    end)
+    Tip(page.reset, { name = Loc["Reset page"], tip = Loc["Put every setting on this page back to how it started. (Where things sit on screen has its own Reset.)"] }, kit.optAnchor)
+
+    -- Every setting on the page that's changed, back to its start.
+    function page.ResetAll()
+        if not sec then return end
+        for _, item in ipairs(sec.items) do
+            if Changed(item) and not Locked(item) then
+                local _, rset = Redirect(item)
+                if rset then
+                    RunSafe(rset, item.default)
+                else
+                    item.tbl[item.key] = item.default
+                    if item.fn then RunSafe(item.fn, item.default) end
+                end
+            end
+        end
+        if kit.OnSettingsChanged then pcall(kit.OnSettingsChanged) end
+        kit:PaintOptions()
+    end
+
+    function page.SetHeader(s)
+        sec = s
+        page.head:SetText(s.title)
+        page.switch:SetShown(s.switch and true or false)
+        for _, b in ipairs(page.actions) do b:Hide() end
+        local right
+        for n = #(s.actions or {}), 1, -1 do
+            local a = s.actions[n]
+            local b = page.actions[n] or GoldButton(page, a.text, 20)
+            page.actions[n] = b
+            b.text:SetText(a.text)
+            b:SetWidth(math.max(56, math.floor(b.text:GetStringWidth() + 20)))
+            b:ClearAllPoints()
+            if right then b:SetPoint("RIGHT", right, "LEFT", -6, 0) else b:SetPoint("TOPRIGHT", 0, 1) end
+            b:SetScript("OnClick", function()
+                RunSafe(a.fn)
+                if kit.optionsUI then kit:PaintOptions() end
+            end)
+            b.tipItem = b.tipItem or {}
+            b.tipItem.name, b.tipItem.tip = a.text, a.tip
+            if not b.tipHooked then Tip(b, b.tipItem, kit.optAnchor) b.tipHooked = true end
+            b:Show()
+            right = b
+        end
+        local top = 26
+        if s.desc and s.desc ~= "" then
+            page.desc:SetWidth(w - 170)
+            page.desc:SetText(s.desc)
+            page.desc:Show()
+            top = 26 + math.max(14, math.ceil(page.desc:GetStringHeight())) + 6
+        else
+            page.desc:Hide()
+            top = 46
+        end
+        page.reset:ClearAllPoints()
+        page.reset:SetPoint("TOPRIGHT", 0, -24)
+        line:ClearAllPoints()
+        line:SetPoint("TOPLEFT", 0, -top)
+        line:SetPoint("TOPRIGHT", 0, -top)
+        page.top = top + 12
+    end
+
+    -- Paint the title line: the switch, and the changed count.
+    function page.PaintHead()
+        if not sec then return end
+        if sec.switch then
+            local ok, on = pcall(sec.switch.get)
+            page.switch.Set(ok and on)
+        end
+        local n = 0
+        for _, item in ipairs(sec.items) do if Changed(item) then n = n + 1 end end
+        page.changed:SetText(n > 0 and (Loc["%d changed"]):format(n) or "")
+        page.reset:SetShown(n > 0)
+    end
 
     local function RowFor(item, inner)
         local row = rowFor[item]
@@ -8225,8 +8733,35 @@ local function MakePage(kit, ui)
             if not make then return end
             local rw = inner
             if item.cols then rw = math.floor((inner - COL_GAP) / 2) end
+            -- (v43) On the line of the checkbox before it: what's left of the
+            -- line after that checkbox's words.
+            local ix
+            if item.inline then
+                local prev = rowFor[item.inline]
+                if prev and prev.label then
+                    ix = 26 + math.ceil(prev.label:GetStringWidth()) + 10
+                    rw = math.max(120, inner - ix)
+                end
+            end
             row = make(kit, page, item, rw)
             row.item = item
+            row.inlineX = ix
+            -- (v43) A gold dot by a changed setting; locked ones greyed.
+            if row.label and item.tbl and item.default ~= nil then
+                row.dot = ChangedDot(row)
+            end
+            local paint = row.Paint
+            function row.Paint()
+                if paint then paint() end
+                if row.dot then
+                    local sw = math.ceil(row.label:GetStringWidth())
+                    local lw = row.label:GetWidth() or sw
+                    row.dot:ClearAllPoints()
+                    row.dot:SetPoint("LEFT", row.label, "LEFT", math.min(sw, lw) + 5, 0)
+                    row.dot:SetShown(Changed(item))
+                end
+                row:SetAlpha(Locked(item) and 0.45 or 1)
+            end
             rowFor[item] = row
         end
         return row
@@ -8305,7 +8840,7 @@ local function MakePage(kit, ui)
     end
     function page.Relayout()
         for _, row in ipairs(page.rows) do row.keep = nil end
-        local y = 38
+        local y = page.top or 38
         for _, blk in ipairs(page.blocks) do
             if blk.card then blk.card:Hide() end
             local vis = {}
@@ -8320,23 +8855,41 @@ local function MakePage(kit, ui)
                 local top = y
                 local yy = y + (blk.sub and CARD_PAD or 0)
                 if blk.sub then
+                    if blk.subRow.SetCount then
+                        local n, ch = 0, 0
+                        for _, row in ipairs(vis) do
+                            if row.item.kind ~= "note" and row.item.kind ~= "banner" then n = n + 1 end
+                            if Changed(row.item) then ch = ch + 1 end
+                        end
+                        blk.subRow.SetCount(n, ch)
+                    end
                     Put(blk.subRow, x0, yy)
                     yy = yy + blk.subRow:GetHeight() + (folded and 0 or ROW_GAP)
                 end
                 if not folded then
                     local i = 1
+                    local lastRow, lastY, lastH
                     while i <= #vis do
                         local row, nxt = vis[i], vis[i + 1]
-                        Put(row, x0, yy)
-                        local h = row:GetHeight()
-                        if row.item.cols and nxt and nxt.item.cols then
-                            Put(nxt, x0 + row:GetWidth() + COL_GAP, yy)
-                            h = math.max(h, nxt:GetHeight())
-                            i = i + 2
-                        else
+                        if row.item.inline and lastRow and lastRow.item == row.item.inline then
+                            Put(row, x0 + (row.inlineX or 0), lastY)
+                            local h = math.max(lastH or 0, row:GetHeight())
+                            yy = lastY + h + ROW_GAP
+                            lastH = h
                             i = i + 1
+                        else
+                            Put(row, x0, yy)
+                            local h = row:GetHeight()
+                            if row.item.cols and nxt and nxt.item.cols then
+                                Put(nxt, x0 + row:GetWidth() + COL_GAP, yy)
+                                h = math.max(h, nxt:GetHeight())
+                                i = i + 2
+                            else
+                                i = i + 1
+                            end
+                            lastRow, lastY, lastH = row, yy, h
+                            yy = yy + h + ROW_GAP
                         end
-                        yy = yy + h + ROW_GAP
                     end
                     yy = yy - ROW_GAP
                 end
@@ -8361,8 +8914,62 @@ local function MakePage(kit, ui)
     return page
 end
 
+-- (v43) The page list's marks: Off by a page whose switch is off, the blue
+-- triangle by a page with a problem showing, the profile mark by one that
+-- asks for it.
+local function NavState(sec)
+    local off, warn, mark = false, false, false
+    if sec.switch then
+        local ok, on = pcall(sec.switch.get)
+        off = not (ok and on)
+    end
+    for _, item in ipairs(sec.items) do
+        if item.kind == "banner" then
+            local ok, s = true, true
+            if item.when then ok, s = pcall(item.when) end
+            if ok and s then warn = true break end
+        end
+    end
+    if sec.mark then
+        local ok, m = pcall(sec.mark)
+        mark = ok and m and true or false
+    end
+    return off, warn, mark
+end
+
+local function PaintNav(ui)
+    for i, b in pairs(ui.nav) do
+        local sec = ui.sections[i]
+        if sec and b.offTag then
+            local off, warn, mark = NavState(sec)
+            local x = -4
+            b.warnIcon:SetShown(warn)
+            if warn then
+                b.warnIcon:ClearAllPoints()
+                b.warnIcon:SetPoint("RIGHT", x, 0)
+                x = x - 16
+            end
+            b.offTag:SetShown(off)
+            if off then
+                b.offTag:ClearAllPoints()
+                b.offTag:SetPoint("RIGHT", x, 0)
+                x = x - b.offTag:GetWidth() - 4
+            end
+            b.markIcon:SetShown(mark)
+            if mark then
+                b.markIcon:ClearAllPoints()
+                b.markIcon:SetPoint("RIGHT", x, 0)
+                x = x - 14
+            end
+            b.text:SetPoint("RIGHT", x, 0)
+        end
+    end
+end
+
 local function Painted(kit, page)
+    if page.PaintHead then page.PaintHead() end
     for _, row in ipairs(page.rows) do if row.Paint then row.Paint() end end
+    if kit.optionsUI then PaintNav(kit.optionsUI) end
 end
 
 local function Present(kit, page)
@@ -8378,11 +8985,11 @@ local function Present(kit, page)
 end
 
 local function LightNav(ui, index)
-    for i, nav in ipairs(ui.nav) do
+    for i, nav in pairs(ui.nav) do
         local on = i == index
         nav.text:SetFontObject(on and "GameFontNormal" or "GameFontHighlightSmall")
-        nav.bar:SetShown(on)
-        nav.sel:SetShown(on)
+        if nav.bar then nav.bar:SetShown(on) end
+        if nav.sel then nav.sel:SetShown(on) end
     end
 end
 
@@ -8400,12 +9007,13 @@ local function ShowPage(kit, index)
     if not page then
         local sec = ui.sections[index]
         page = MakePage(kit, ui)
-        page.head:SetText(sec.title)
+        page.SetHeader(sec)
         page.SetItems(sec.items)
         ui.pages[index] = page
     end
     Present(kit, page)
 end
+C.ShowOptionsPage = ShowPage
 
 -- Typing in the search box: every setting whose name or description has
 -- the words in it, under the name of the page it's on.
@@ -8510,6 +9118,7 @@ function Kit:BuildOptions()
     local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     title:SetPoint("LEFT", art, "RIGHT", 8, 0)
     title:SetText((Loc["%s settings"]):format(self.name))
+    ui.title = title
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     close:SetSize(24, 24)
     close:SetPoint("TOPRIGHT", -2, -2)
@@ -8560,7 +9169,11 @@ function Kit:BuildOptions()
     -- Grouped under small grey labels (Kit, the kit's name, and any groups
     -- the kit names).
     local navY, lastGroup = OPT.head + 8, nil
+    local footers = {}
     for i, sec in ipairs(ui.sections) do
+      if sec.footer then
+        footers[#footers + 1] = i -- (v43: listed at the foot, by Key bindings)
+      else
         if sec.group and sec.group ~= lastGroup then
             lastGroup = sec.group
             local g = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -8590,7 +9203,21 @@ function Kit:BuildOptions()
         b.text:SetWordWrap(false)
         b.text:SetText(sec.title)
         b:SetScript("OnClick", function() ShowPage(self, i) end)
+        -- (v43) Off, the warning triangle and the profile mark, at its right.
+        b.offTag = CreateFrame("Frame", nil, b)
+        b.offTag:SetSize(26, 14)
+        ColorEdge(b.offTag, { 0.42, 0.38, 0.34 }, 1)
+        local offText = b.offTag:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        offText:SetPoint("CENTER", 0, 0)
+        offText:SetText(Loc["Off"])
+        b.offTag:SetWidth(math.max(26, math.floor(offText:GetStringWidth()) + 10))
+        b.offTag:Hide()
+        b.warnIcon = WarnIcon(b, 13)
+        b.warnIcon:Hide()
+        b.markIcon = MarkIcon(b, 11)
+        b.markIcon:Hide()
         ui.nav[i] = b
+      end
     end
     -- Move everything and Key bindings, at the foot of the list.
     local move = CreateFrame("Button", nil, f)
@@ -8615,9 +9242,32 @@ function Kit:BuildOptions()
     khl:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.06)
     keys:SetScript("OnClick", function() self:OpenKeyBindings() end)
     move:SetPoint("BOTTOMLEFT", keys, "TOPLEFT", 0, 2)
+    -- (v43) Pages listed at the foot (Guides & links), over Key bindings.
+    local footTop = move
+    for n = #footers, 1, -1 do
+        local i = footers[n]
+        local fb = CreateFrame("Button", nil, f)
+        fb:SetSize(OPT.nav - OPT.pad - 6, 20)
+        fb.text = fb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        fb.text:SetPoint("LEFT", 10, 0)
+        fb.text:SetText(ui.sections[i].title)
+        fb.bar = fb:CreateTexture(nil, "ARTWORK")
+        fb.bar:SetPoint("TOPLEFT")
+        fb.bar:SetPoint("BOTTOMLEFT")
+        fb.bar:SetWidth(2)
+        fb.bar:SetColorTexture(1, 0.85, 0.45, 1)
+        fb.bar:Hide()
+        local fhl = fb:CreateTexture(nil, "HIGHLIGHT")
+        fhl:SetAllPoints()
+        fhl:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.06)
+        fb:SetScript("OnClick", function() ShowPage(self, i) end)
+        fb:SetPoint("BOTTOMLEFT", footTop, "TOPLEFT", 0, 2)
+        footTop = fb
+        ui.nav[i] = fb
+    end
     local kline = f:CreateTexture(nil, "BORDER")
-    kline:SetPoint("BOTTOMLEFT", move, "TOPLEFT", 0, 4)
-    kline:SetPoint("BOTTOMRIGHT", move, "TOPRIGHT", 0, 4)
+    kline:SetPoint("BOTTOMLEFT", footTop, "TOPLEFT", 0, 4)
+    kline:SetPoint("BOTTOMRIGHT", footTop, "TOPRIGHT", 0, 4)
     kline:SetHeight(1)
     kline:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.18)
 
@@ -8733,10 +9383,61 @@ function Kit:BuildOptions()
     ui.frame = f
     f:SetScript("OnShow", function()
         pcall(HeaderArt)
+        if self.OptionsShown then pcall(self.OptionsShown, self) end
         self:PaintOptions()
     end)
     self.optionsUI = ui
+    -- (v43) Something of a library's in the header beside the title (Kit
+    -- Class's profile chip): OptionsHeaderExtra(kit, window, title).
+    if self.OptionsHeaderExtra then RunSafe(self.OptionsHeaderExtra, self, f, title) end
     ShowPage(self, 1)
+end
+
+-- (v43) A line across the top of the settings, over every page, for what
+-- the whole window is doing (Kit Class: editing a profile not in use).
+-- text nil hides it. button and fn: a button at its right.
+function Kit:OptionsStrip(text, button, fn)
+    local ui = self.optionsUI
+    if not ui then return end
+    local f = ui.frame
+    if not ui.strip then
+        local st = CreateFrame("Frame", nil, f)
+        st:SetPoint("TOPLEFT", OPT.nav + 18, -(OPT.head + 8))
+        st:SetPoint("TOPRIGHT", -(OPT.pad + 14), -(OPT.head + 8))
+        st:SetHeight(34)
+        local bg = st:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(0.118, 0.094, 0.157, 0.95)
+        ColorEdge(st, VIOLET, 0.8)
+        st.mark = MarkIcon(st, 14)
+        st.mark:SetPoint("LEFT", 8, 0)
+        st.btn = GoldButton(st, "", 20)
+        st.btn:SetPoint("RIGHT", -6, 0)
+        st.btn.text:SetTextColor(MARK_RGB[1], MARK_RGB[2], MARK_RGB[3])
+        st.text = st:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        st.text:SetPoint("LEFT", st.mark, "RIGHT", 8, 0)
+        st.text:SetPoint("RIGHT", st.btn, "LEFT", -8, 0)
+        st.text:SetJustifyH("LEFT")
+        st.text:SetWordWrap(true)
+        ui.strip = st
+    end
+    local st = ui.strip
+    if not text then
+        st:Hide()
+        ui.scroll:SetPoint("TOPLEFT", OPT.nav + 18, -(OPT.head + 14))
+    else
+        st.text:SetText(text)
+        st.btn:SetShown(button and fn and true or false)
+        if button then
+            st.btn.text:SetText(button)
+            st.btn:SetWidth(math.floor(st.btn.text:GetStringWidth() + 24))
+            st.btn:SetScript("OnClick", function() RunSafe(fn) end)
+        end
+        st:SetHeight(math.max(34, math.ceil(st.text:GetStringHeight()) + 12))
+        st:Show()
+        ui.scroll:SetPoint("TOPLEFT", OPT.nav + 18, -(OPT.head + 14 + st:GetHeight() + 6))
+    end
+    if ui.UpdateBar then ui.UpdateBar() end
 end
 
 -- Open the window (built the first time), at a section if one's named.
