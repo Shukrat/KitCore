@@ -122,7 +122,14 @@ local addonName, ns = ...
 -- part that opens under it (more = { { kind = "dropdown", ... } }), as on a
 -- page, not only tick boxes and chips.
 
-local VERSION = 42
+-- From v43 the placing bar and edit mode's bar have a nudge row: the piece
+-- last pressed (or, in edit mode, the bar whose box was last dragged) moves
+-- one UI unit per arrow click (Shift: a grid square; held, it keeps going),
+-- and X and Y boxes show and take where its middle is. A mover can give
+-- `nudged`, run once a nudge or typed place is finished (the reminder panel
+-- shares its place then, as at the end of a drag).
+
+local VERSION = 43
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
@@ -372,6 +379,11 @@ do
         Loc["Press Escape to unbind."] = "按 Esc 解除绑定。"
         Loc["Not bound"] = "未绑定"
         Loc["Press a key to bind."] = "按下一个键进行绑定。"
+        Loc["Nudge"] = "微调"
+        Loc["Moves what's picked by one. Shift: one grid square. Hold to keep going."] = "将选中的部件移动 1。Shift：移动一格网格。按住可连续移动。"
+        Loc["Where the middle of what's picked is, from the middle of the screen. Type a number and press Enter."] = "选中部件的中心相对屏幕中心的位置。输入数字后按 Enter。"
+        Loc["Press a piece to pick it"] = "点击一个部件以选中它"
+        Loc["a button bar"] = "按钮条"
     elseif locale == "zhTW" then
         -- Traditional Chinese: made from the zhCN lines above by Warlock Kit's
         -- tools/make_zhtw.py. Change those (or its word list), not these.
@@ -595,6 +607,11 @@ do
         Loc["Press Escape to unbind."] = "按 Esc 解除綁定。"
         Loc["Not bound"] = "未綁定"
         Loc["Press a key to bind."] = "按下一個鍵進行綁定。"
+        Loc["Nudge"] = "微調"
+        Loc["Moves what's picked by one. Shift: one grid square. Hold to keep going."] = "將選取的部件移動 1。Shift：移動一格網格。按住可連續移動。"
+        Loc["Where the middle of what's picked is, from the middle of the screen. Type a number and press Enter."] = "選取部件的中心相對螢幕中心的位置。輸入數字後按 Enter。"
+        Loc["Press a piece to pick it"] = "點擊一個部件以選取它"
+        Loc["a button bar"] = "按鈕條"
     end
 end
 
@@ -5619,9 +5636,237 @@ local function GridControls(bar, x)
     return Paint
 end
 
+---------------------------------------------------------------------------
+-- (v43) Nudging and typing a place, for lining things up to the pixel.
+-- The piece last pressed while placing (anything placed with C.Place.Begin:
+-- the reminder panel, a kit's target bar, timers...) or, in edit mode, the
+-- bar whose box was last dragged, is the one picked. Arrows on the placing
+-- bar and on edit mode's bar move it one UI unit at a time (Shift: one grid
+-- square; held, they keep going), and the X and Y boxes show where its
+-- middle is, in UI units from the middle of the screen, and take a typed
+-- place (Enter). Neither snaps. At the game's pixel-perfect UI scale (768
+-- over the screen's height in pixels) a UI unit is one pixel.
+--
+-- One table (Nudge), not a handful of locals: this file is close to Lua's
+-- 200-locals limit.
+---------------------------------------------------------------------------
+local Nudge = { rows = {} }
+
+-- The pick's middle and half-size now, or nil when there's nothing picked
+-- or it's no longer being placed or edited.
+function Nudge.Where()
+    local p = Nudge.pick
+    if not p or InCombatLockdown() then return nil end
+    if p.kind == "piece" then
+        local m = movers[p.key]
+        if not (m and m.placing and p.frame and p.frame:IsVisible()) then return nil end
+        return Box(p.frame)
+    end
+    local kit = p.kit
+    if not (kit and kit.editing) or kit.barPreview then return nil end
+    for _, b in ipairs(kit:Bars()) do
+        if b == p.bar then return kit:BarExtent(b) end
+    end
+end
+
+-- Puts the pick's middle at (x, y), kept whole on the screen. A piece saves
+-- it as a drag does; a bar's change is passed on by Nudge.Done.
+function Nudge.To(x, y)
+    local p = Nudge.pick
+    local _, _, hw, hh = Nudge.Where()
+    if not hw then return end
+    local sw, sh = UIParent:GetWidth() / 2, UIParent:GetHeight() / 2
+    x = math.max(-sw + hw, math.min(sw - hw, x))
+    y = math.max(-sh + hh, math.min(sh - hh, y))
+    if p.kind == "piece" then
+        local ok, err = pcall(p.move, x, y)
+        if not ok then geterrorhandler()(err) end
+    else
+        p.bar.x, p.bar.y = x, y
+        p.kit:PlaceBars(false)
+        p.kit:PaintEdit()
+    end
+    p.changed = true
+    Nudge.Paint()
+end
+
+-- A nudge or typed place is finished (an arrow let go, Enter): what a drag
+-- does once it's dropped.
+function Nudge.Done()
+    local p = Nudge.pick
+    if not (p and p.changed) then return end
+    p.changed = nil
+    if p.kind == "piece" then
+        local m = movers[p.key]
+        if m and m.nudged then
+            local ok, err = pcall(m.nudged)
+            if not ok then geterrorhandler()(err) end
+        end
+    elseif not InCombatLockdown() then
+        if p.kit.editing then p.kit:Refresh(false) end -- (its drawers may open the other way from there)
+        p.kit:SettingsChanged()
+    end
+    Nudge.Paint()
+end
+
+function Nudge.Pick(p)
+    if Nudge.pick ~= p then Nudge.Done() end
+    Nudge.pick = p
+    Nudge.Paint()
+end
+
+-- Every row on screen shows the pick as it is now.
+function Nudge.Paint()
+    local x, y = Nudge.Where()
+    local label
+    if x then
+        local p = Nudge.pick
+        local m = p.kind == "piece" and movers[p.key]
+        label = m and (m.label or p.key) or Loc["a button bar"]
+    end
+    for _, row in ipairs(Nudge.rows) do
+        if row:IsVisible() then row.paint(x, y, label) end
+    end
+end
+
+-- A number for a box: whole, or to a tenth.
+local function NudgeNum(v)
+    v = math.floor(v * 10 + 0.5) / 10
+    if v == math.floor(v) then return ("%d"):format(v) end
+    return ("%.1f"):format(v)
+end
+
+-- The row of arrows and X and Y boxes, from x along the foot of a bar at
+-- height y. Painted by Nudge.Paint (and the bar's own paint).
+local NUDGE_ARROWS = { -- dx, dy, the down arrow's turn
+    { -1, 0, -math.pi / 2 }, { 0, 1, math.pi }, { 0, -1, 0 }, { 1, 0, math.pi / 2 },
+}
+local function NudgeControls(bar, x, y, w)
+    local row = CreateFrame("Frame", nil, bar)
+    row:SetSize(w, 22)
+    row:SetPoint("BOTTOMLEFT", x, y)
+    local function Step(a)
+        local cx, cy = Nudge.Where()
+        if not cx then return end
+        local step = IsShiftKeyDown() and (PlaceCfg()) or 1
+        Nudge.To(cx + a[1] * step, cy + a[2] * step)
+    end
+    local function Let(b)
+        if not b.held then return end
+        b.held = nil
+        Nudge.Done()
+    end
+    local arrows = {}
+    for i, a in ipairs(NUDGE_ARROWS) do
+        local b = CreateFrame("Button", nil, row)
+        b:SetSize(22, 22)
+        b:SetPoint("LEFT", (i - 1) * 24, 0)
+        Well(b, 0.6)
+        b.arrow = b:CreateTexture(nil, "OVERLAY")
+        b.arrow:SetSize(12, 12)
+        b.arrow:SetPoint("CENTER")
+        b.arrow:SetTexture("Interface\\Buttons\\Arrow-Down-Up")
+        if b.arrow.SetRotation then b.arrow:SetRotation(a[3]) end
+        local hl = b:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.25)
+        b:SetScript("OnMouseDown", function(s, mouse)
+            if mouse ~= "LeftButton" or not s.on then return end
+            Step(a)
+            s.held, s.wait = true, 0.4
+        end)
+        b:SetScript("OnMouseUp", Let)
+        b:SetScript("OnHide", Let)
+        -- (held: again every 0.05 s after the first 0.4 s)
+        b:SetScript("OnUpdate", function(s, elapsed)
+            if not s.held then return end
+            if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then Let(s) return end
+            s.wait = s.wait - (elapsed or 0)
+            if s.wait <= 0 then
+                s.wait = 0.05
+                Step(a)
+            end
+        end)
+        b:SetScript("OnEnter", function(s)
+            GameTooltip:SetOwner(s, "ANCHOR_TOP")
+            GameTooltip:AddLine(Loc["Nudge"])
+            GameTooltip:AddLine(Loc["Moves what's picked by one. Shift: one grid square. Hold to keep going."], 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        arrows[i] = b
+    end
+    local boxes = {}
+    local function Box1(i, at)
+        local name = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        name:SetPoint("LEFT", at, 0)
+        name:SetText(i == 1 and "X" or "Y")
+        local e = CreateFrame("EditBox", nil, row)
+        e:SetSize(54, 20)
+        e:SetPoint("LEFT", at + 12, 0)
+        e:SetAutoFocus(false)
+        e:SetFontObject("GameFontHighlightSmall")
+        e:SetJustifyH("CENTER")
+        e:SetTextInsets(4, 4, 0, 0)
+        e:SetMaxLetters(8)
+        Well(e, 0.6)
+        e:SetScript("OnEnterPressed", function(s)
+            local text = (s:GetText() or ""):gsub(",", "."):gsub("%s", "")
+            local v = tonumber(text)
+            s:ClearFocus()
+            local cx, cy = Nudge.Where()
+            if v and cx then
+                if i == 1 then Nudge.To(v, cy) else Nudge.To(cx, v) end
+                Nudge.Done()
+            end
+            Nudge.Paint()
+        end)
+        e:SetScript("OnEscapePressed", function(s) s:ClearFocus() end)
+        e:SetScript("OnEditFocusLost", function() Nudge.Paint() end)
+        e:SetScript("OnTabPressed", function() boxes[3 - i]:SetFocus() end)
+        e:SetScript("OnEnter", function(s)
+            GameTooltip:SetOwner(s, "ANCHOR_TOP")
+            GameTooltip:AddLine(i == 1 and "X" or "Y")
+            GameTooltip:AddLine(Loc["Where the middle of what's picked is, from the middle of the screen. Type a number and press Enter."], 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        e:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        boxes[i] = e
+    end
+    Box1(1, 104)
+    Box1(2, 180)
+    local what = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    what:SetPoint("LEFT", 256, 0)
+    what:SetPoint("RIGHT", 0, 0)
+    what:SetJustifyH("LEFT")
+    if what.SetWordWrap then what:SetWordWrap(false) end
+    function row.paint(px, py, label)
+        local on = px ~= nil
+        for _, b in ipairs(arrows) do
+            b.on = on
+            b.arrow:SetVertexColor(1, 0.85, 0.45, on and 1 or 0.3)
+        end
+        for i, e in ipairs(boxes) do
+            e:EnableMouse(on)
+            if not on and e:HasFocus() then e:ClearFocus() end
+            if not e:HasFocus() then e:SetText(on and NudgeNum(i == 1 and px or py) or "") end
+        end
+        if on then
+            what:SetText(label)
+            what:SetTextColor(1, 0.85, 0.45)
+        else
+            what:SetText(Loc["Press a piece to pick it"])
+            what:SetTextColor(0.6, 0.6, 0.6)
+        end
+    end
+    row:SetScript("OnShow", function() Nudge.Paint() end)
+    Nudge.rows[#Nudge.rows + 1] = row
+    return row
+end
+
 local function BuildPlaceBar()
     local bar = OptPanel("Frame", "KitCoreMoveBar", UIParent)
-    bar:SetSize(360, 64)
+    bar:SetSize(380, 94) -- (v43: taller, for the nudge row)
     bar:SetPoint("TOP", 0, -20)
     bar:SetFrameStrata("FULLSCREEN_DIALOG")
     bar:EnableMouse(true)
@@ -5639,6 +5884,7 @@ local function BuildPlaceBar()
     hint:SetText(Loc["Drag to move, Shift for free"])
 
     local paintGrid = GridControls(bar, 12) -- (grid size and Snap)
+    NudgeControls(bar, 12, 40, 356) -- (v43: arrows and X/Y for the picked piece)
     local done = SmallButton(bar, Loc["Done"], 70, function() bar:Hide() end)
     done:SetPoint("BOTTOMRIGHT", -12, 10)
     bar:Hide()
@@ -5663,6 +5909,7 @@ local function BuildPlaceBar()
         else
             title:SetText(Loc["Moving everything"])
         end
+        Nudge.Paint()
     end
 end
 
@@ -5719,6 +5966,8 @@ function C.Place.Begin(key, frame, move)
     local mx, my = Cursor()
     local d = { key = key, frame = frame, move = move, offX = x0 - mx, offY = y0 - my, downAt = { mx, my } }
     placeDrag = d
+    -- (v43) Pressed, it's the piece the arrows and X/Y boxes work on.
+    Nudge.Pick({ kind = "piece", key = key, frame = frame, move = move })
     frame:SetScript("OnUpdate", function()
         local x, y = Cursor()
         if not d.moved and math.abs(x - d.downAt[1]) + math.abs(y - d.downAt[2]) < 3 then return end
@@ -5730,6 +5979,7 @@ function C.Place.Begin(key, frame, move)
         ny = math.max(-sh + hh, math.min(sh - hh, ny))
         move(nx, ny)
         C.Guide(gx, gy)
+        Nudge.Paint()
     end)
 end
 
@@ -5739,6 +5989,7 @@ function C.Place.Stop()
     placeDrag = nil
     if d and d.frame then d.frame:SetScript("OnUpdate", nil) end
     C.Guide(nil, nil)
+    Nudge.Paint()
     return d and d.moved or false
 end
 
@@ -5794,6 +6045,8 @@ C.RegisterMover("panel", {
     frame = function() return C.panel end,
     can = function() return C.PanelOn() and C.panel ~= nil end,
     test = function(on) C.SetPanelUnlocked(on) end,
+    -- (v43) Nudged or typed into place: shared, as at the end of a drag.
+    nudged = function() C.SharePanel(C.PanelCfg()) end,
 })
 
 function C.TogglePanelUnlocked(kit)
@@ -6971,6 +7224,8 @@ function C.StartBarDrag(kit, box)
     GameTooltip:Hide()
     local mx, my = Cursor()
     C.editDrag = { kit = kit, kind = "bar", bar = box.bar, offX = box.bar.x - mx, offY = box.bar.y - my, downX = mx, downY = my }
+    -- (v43) Pressed, it's the bar the arrows and X/Y boxes work on.
+    Nudge.Pick({ kind = "bar", kit = kit, bar = box.bar })
     editDriver:Show()
 end
 
@@ -7014,6 +7269,7 @@ function C.StopEditDrag(cancel)
         if InCombatLockdown() then kit.pending = true return end
         kit:Refresh(false) -- (its drawers may open the other way from there)
         kit:SettingsChanged()
+        Nudge.Paint()
     end
 end
 
@@ -7036,6 +7292,7 @@ editDriver:SetScript("OnUpdate", function(f)
             d.bar.x, d.bar.y = x, y
             kit:PlaceBars(false)
             kit:PaintEdit()
+            Nudge.Paint()
         end
         return
     end
@@ -7124,6 +7381,7 @@ local function BuildEditBar()
     end)
     reset:SetPoint("BOTTOMLEFT", 12, 10)
     local paintGrid = GridControls(bar, 160) -- (v36: the grid's size and Snap, as when placing)
+    NudgeControls(bar, 12, 40, 476) -- (v43: arrows and X/Y for the picked bar or piece)
     local done = SmallButton(bar, Loc["Done"], 70, function() bar:Hide() end)
     done:SetPoint("BOTTOMRIGHT", -12, 10)
 
@@ -7149,9 +7407,10 @@ local function BuildEditBar()
             text = Loc["The reminder panel and the kits' timers and bars move by dragging them, snapping the same way."] .. " " .. text
         end
         hint:SetText(text)
-        -- (tall enough for the words, whatever the language)
-        bar:SetHeight(math.max(116, math.ceil(hint:GetStringHeight() or 0) + 76))
+        -- (tall enough for the words, whatever the language, and v43's nudge row)
+        bar:SetHeight(math.max(146, math.ceil(hint:GetStringHeight() or 0) + 106))
         paintGrid()
+        Nudge.Paint()
     end
     bar:Hide()
     -- (Esc or Done: finished editing. Set only now: a new frame starts shown,
