@@ -38,6 +38,8 @@ Also from v40, moved in from Warlock Kit so the other kits can have them:
 
 From v41 a closed kit's buttons in a tuck box keep their order in the box's row: the kit's edge columns in order, then its rim slots, then its extras, the same every time. Before, the order came out of a table keyed by frame, so a reminder coming or going (using an elixir in Consumables Manager, say) could shuffle the rest of the kit's buttons. A button that goes away still leaves the rest to close up after it, in the same order.
 
+From v43, for lining things up to the pixel: while you're placing things (a piece's Move, or Move everything) or editing a kit's layout, the bar at the top has a nudge row. Press a piece (the reminder panel, a kit's target bar or timers) or, in edit mode, drag a bar's box, and it's the one picked: the arrows move it one UI unit per click (Shift: one grid square; hold to keep going), and the X and Y boxes show where its middle is, in UI units from the middle of the screen, and take a typed number (Enter). Neither snaps. At the game's pixel-perfect UI scale (768 over your screen's height in pixels) a UI unit is one pixel. A mover can give `nudged`, run once a nudge or typed place is finished.
+
 The class kits' shared parts (the range dot, and later the target bar, DoT bars, cooldown bar and proc timers) are in [Kit Class](https://github.com/Shukrat/KitClass), so First Aid, Camping and Fishing don't carry them.
 
 Every kit ships its own copy of `KitCore.lua`; the newest copy loaded runs for every kit (see `VERSION` at the top of the file).
