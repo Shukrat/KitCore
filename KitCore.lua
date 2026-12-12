@@ -122,7 +122,7 @@ local addonName, ns = ...
 -- part that opens under it (more = { { kind = "dropdown", ... } }), as on a
 -- page, not only tick boxes and chips.
 
-local VERSION = 42
+local VERSION = 43
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
@@ -843,6 +843,9 @@ C.BASE_CHAR = {
     -- Bars (v23): { { x, y, dir = "row" | "col", keys = { slotKey, ... } }, ... }
     -- x, y: the bar's middle from the screen's centre, in UIParent units.
     bars = {},
+    -- (v43) The kit was open when you logged out or reloaded: it opens again
+    -- once you're in the world (after the fight, if you come in fighting).
+    open = false,
 }
 
 ---------------------------------------------------------------------------
@@ -4171,6 +4174,34 @@ function Kit:Toggle()
     self:SetOpen(not self.open)
 end
 
+-- (v43) Whether the kit is open as far as you're concerned, for saving at
+-- logout: what editing the layout or Quick Keybind Mode opened doesn't count,
+-- only how the kit was before (and goes back to after).
+function Kit:OpenForGood()
+    if self.qkbOpen then return self.qkbWasOpen and true or false end
+    if self.qkbReopen then return true end -- (out of the mode, about to open again)
+    if (self.editing or self.editLeavePending) and self.editWasOpen ~= nil then
+        return self.editWasOpen and true or false
+    end
+    return self.open and true or false
+end
+
+-- (v43) The kit was open at logout: open it again, a moment after coming into
+-- the world so the dock and the slots have settled. Out of combat only (the
+-- kit can't be opened by code in a fight): in one, it waits for the fight to
+-- end, unless you open or close the kit yourself first.
+function Kit:ReopenSoon()
+    if not self.reopenDue or self.reopenQueued or not (C_Timer and C_Timer.After) then return end
+    self.reopenQueued = true
+    C_Timer.After(0.5, function()
+        self.reopenQueued = nil
+        if not self.reopenDue or InCombatLockdown() then return end
+        self.reopenDue = nil
+        if self.open or self.editing or self.qkbOpen or self.db.shown == false then return end
+        self:SetOpen(true)
+    end)
+end
+
 -- The kit button was clicked in combat. Its secure snippet (KIT_PRE) has
 -- already switched the slots, if it could, and said so in "kcisopen". This
 -- catches up what a snippet can't reach: where the kit thinks everything is,
@@ -4188,6 +4219,7 @@ function Kit:CombatToggled(mate)
         return
     end
     self.open = now
+    self.reopenDue = nil -- (you opened or closed it yourself: that stands)
     self:ArmOpenFade()
     self.combatToggled = true
     for btn, p in pairs(s.pos) do btn.placedX, btn.placedY = p[1], p[2] end
@@ -8876,7 +8908,7 @@ local BASE_EVENTS = {
     "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "SPELLS_CHANGED", "BAG_UPDATE_COOLDOWN",
     "SPELL_UPDATE_COOLDOWN", "UPDATE_BINDINGS", "ITEM_DATA_LOAD_RESULT", "UI_SCALE_CHANGED",
     "DISPLAY_SIZE_CHANGED", "GLOBAL_MOUSE_DOWN", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-    "SPELL_UPDATE_USABLE", "PLAYER_UPDATE_RESTING",
+    "SPELL_UPDATE_USABLE", "PLAYER_UPDATE_RESTING", "PLAYER_LOGOUT",
 }
 
 function Kit:OnEvent(event, ...)
@@ -8912,6 +8944,10 @@ function Kit:OnEvent(event, ...)
 
     if event == "PLAYER_ENTERING_WORLD" or event == "BAG_UPDATE_DELAYED" or event == "SPELLS_CHANGED" then
         self:Refresh(false)
+        if event == "PLAYER_ENTERING_WORLD" then self:ReopenSoon() end
+    elseif event == "PLAYER_LOGOUT" then
+        -- (logging out or reloading: saved just after this)
+        self.cdb.open = self:OpenForGood()
     elseif event == "BAG_UPDATE_COOLDOWN" or event == "SPELL_UPDATE_COOLDOWN" then
         self:PaintAll()
     elseif event == "SPELL_UPDATE_USABLE" or (event == "UNIT_POWER_UPDATE" and ... == "player") then
@@ -8999,6 +9035,7 @@ function Kit:OnEvent(event, ...)
         if self.qkbLeavePending then self:QkbRestore() end -- (Quick Keybind Mode closed in combat)
         if self.editLeavePending then self:EditRestore() end -- (so did the layout's edit mode)
         self:Refresh(false)
+        self:ReopenSoon() -- (you came into the world fighting, with the kit left open)
         -- Its close-by-itself count ran out in the fight: close now, after
         -- the dock has caught up with anything done in combat (below).
         if self.autoCloseDue and C_Timer and C_Timer.After then
@@ -9305,6 +9342,8 @@ function Kit:Build()
         if u ~= "player" then units[#units + 1] = u end
     end
     pcall(self.events.RegisterUnitEvent, self.events, "UNIT_POWER_UPDATE", unpack(units))
+    -- (v43) Open at logout: open again once in the world (ReopenSoon).
+    self.reopenDue = self.cdb.open and true or nil
 
     -- Twice a second: anything the kit watches that raises no event.
     if cfg.Tick then
