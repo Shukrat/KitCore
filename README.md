@@ -38,6 +38,8 @@ Also from v40, moved in from Warlock Kit so the other kits can have them:
 
 From v41 a closed kit's buttons in a tuck box keep their order in the box's row: the kit's edge columns in order, then its rim slots, then its extras, the same every time. Before, the order came out of a table keyed by frame, so a reminder coming or going (using an elixir in Consumables Manager, say) could shuffle the rest of the kit's buttons. A button that goes away still leaves the rest to close up after it, in the same order.
 
+From v43 every kit remembers whether you left it open: open when you log out or reload, it opens again once you're in the world (as the fight ends, if you come in fighting, unless you open or close it yourself first). It's saved per character (`open` in the kit's character settings). Editing the layout and Quick Keybind Mode don't count: what's saved is how the kit was before you went into them.
+
 The class kits' shared parts (the range dot, and later the target bar, DoT bars, cooldown bar and proc timers) are in [Kit Class](https://github.com/Shukrat/KitClass), so First Aid, Camping and Fishing don't carry them.
 
 Every kit ships its own copy of `KitCore.lua`; the newest copy loaded runs for every kit (see `VERSION` at the top of the file).
