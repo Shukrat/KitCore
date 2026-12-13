@@ -122,7 +122,13 @@ local addonName, ns = ...
 -- part that opens under it (more = { { kind = "dropdown", ... } }), as on a
 -- page, not only tick boxes and chips.
 
-local VERSION = 43
+-- From v44, when a kit's own settings window fails to build, the kit says so
+-- in chat with the error itself ("Settings window failed to load (...)"),
+-- from wherever the window was opened. Before, the error only went to the
+-- game's error frame (unseen with script errors off) and the chat line
+-- wrongly said the kit had no settings panel on this build.
+
+local VERSION = 44
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
@@ -353,6 +359,7 @@ do
         Loc["The kit's settings are in its own window. Also from the minimap button, the kit's right-click menu or %s."] = "套件的设置在它自己的窗口中。也可从小地图按钮、套件的右键菜单或 %s 打开。"
         Loc["its slash command"] = "它的斜杠命令"
         Loc["Settings panel failed to load (%s). %s help lists the slash commands."] = "设置面板加载失败（%s）。%s help 可列出斜杠命令。"
+        Loc["Settings window failed to load (%s). %s help lists the slash commands."] = "设置窗口加载失败（%s）。%s help 可列出斜杠命令。"
         Loc["%s - settings"] = "%s - 设置"
         Loc["%s minimap - show or hide the minimap button"] = "%s minimap - 显示或隐藏小地图按钮"
         Loc["%s face up | down | left | right - which way the layout points"] = "%s face up | down | left | right - 布局朝向"
@@ -576,6 +583,7 @@ do
         Loc["The kit's settings are in its own window. Also from the minimap button, the kit's right-click menu or %s."] = "套件的設定在它自己的視窗中。也可從小地圖按鈕、套件的右鍵選單或 %s 開啟。"
         Loc["its slash command"] = "它的斜線指令"
         Loc["Settings panel failed to load (%s). %s help lists the slash commands."] = "設定面板載入失敗（%s）。%s help 可列出斜線指令。"
+        Loc["Settings window failed to load (%s). %s help lists the slash commands."] = "設定視窗載入失敗（%s）。%s help 可列出斜線指令。"
         Loc["%s - settings"] = "%s - 設定"
         Loc["%s minimap - show or hide the minimap button"] = "%s minimap - 顯示或隱藏小地圖按鈕"
         Loc["%s face up | down | left | right - which way the layout points"] = "%s face up | down | left | right - 佈局朝向"
@@ -4714,7 +4722,12 @@ end
 function Kit:OpenSettings()
     -- The kit's own window, for kits that have it; the game's options page
     -- otherwise (or if the window can't be made).
-    if self.cfg.optionsWindow and self:OpenOptions() then return end
+    if self.cfg.optionsWindow then
+        -- (v44) A kit with its own window has no other panel: if the window
+        -- can't be made, OpenOptions has already said why in chat.
+        if not self:OpenOptions() and self.openSettings then self.openSettings() end
+        return
+    end
     if self.openSettings then
         self.openSettings()
     else
@@ -8771,13 +8784,28 @@ function Kit:BuildOptions()
     ShowPage(self, 1)
 end
 
+-- Why the window couldn't be built, short enough for a chat line: the
+-- first line of the error, with the file's folders cut off the front
+-- (KitCore.lua:1234: ..., not the whole Interface\AddOns\... path).
+local function ShortError(err)
+    local s = tostring(err or "?"):match("^[^\n]*") or "?"
+    s = s:gsub("^.-([^/\\%s]+%.lua:%d+:)", "%1", 1)
+    if #s > 200 then s = s:sub(1, 197) .. "..." end
+    return s
+end
+Kit.ShortError = ShortError
+
 -- Open the window (built the first time), at a section if one's named.
+-- If it can't be built, the error goes to the game's error frame (BugSack
+-- and the like) and, from v44, to chat too, so it's seen with script errors
+-- off; returns false then.
 function Kit:OpenOptions(section)
     if not self.optionsUI then
         local ok, err = pcall(self.BuildOptions, self)
         if not ok then
             self.optionsUI = nil
-            geterrorhandler()(err)
+            self:Print((Loc["Settings window failed to load (%s). %s help lists the slash commands."]):format(ShortError(err), (self.cfg.slash and self.cfg.slash[1] or "")), true)
+            pcall(geterrorhandler(), err)
             return false
         end
     end
