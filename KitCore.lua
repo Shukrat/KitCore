@@ -128,12 +128,16 @@ local addonName, ns = ...
 -- game's error frame (unseen with script errors off) and the chat line
 -- wrongly said the kit had no settings panel on this build.
 
-local VERSION = 44
+-- From v45 a kit can put a page of its own in its settings window, with a list
+-- of its own over the sections (cfg.optionsOwn): Consumables Manager's sets.
+-- See "A kit's own page" by Kit:BuildOptions.
+
+local VERSION = 45
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
 -- each change while VERSION stays put; back to 0 with a new VERSION.
-local BUILD = 1
+local BUILD = 0
 local C = _G.KitCore
 if C and ((C.version or 0) > VERSION or ((C.version or 0) == VERSION and (C.build or 0) >= BUILD)) then
     ns.Core = C
@@ -949,6 +953,8 @@ C.BASE_CHAR = {
 --                 the left, in the kits' panel look) instead of the game's
 --                 options page; from v17 the game's page only has a button
 --                 that opens the window
+--   optionsOwn    (v45) a page of the kit's own in that window: see "A kit's
+--                 own page" by Kit:BuildOptions
 --   slash         { "/wk", "/warlockkit" }
 --   bindingHeader "WARLOCKKIT" (as in Bindings.xml)
 --   KitArt(kit), KitTooltip(kit), BeforeRefresh(kit), Tick(kit)
@@ -8454,6 +8460,7 @@ end
 local function Present(kit, page)
     local ui = kit.optionsUI
     if ui.shown and ui.shown ~= page then ui.shown:Hide() end
+    if ui.own then ui.own.Leave() end
     ui.shown = page
     Painted(kit, page)
     page.Relayout()
@@ -8547,12 +8554,37 @@ function Kit:PaintOptions()
     self:RelayoutOptions()
 end
 
+-- A kit's own page (v45): cfg.optionsOwn = { w, h, nav, pos, Build }.
+--   w, h, nav   the window's width and height and its list's width, in place
+--               of the usual ones (the height stays put; the list scrolls)
+--   pos         where the window's place is kept in the kit's saved settings
+--               (kit.db[pos] = { point, relPoint, x, y }); nil: not kept
+--   Build(kit, own)   called once, as the window is made, to fill in:
+--     own.nav     a frame at the top of the list, over the sections (own.navW
+--                 wide). Call own.SetNavHeight(h) when what's in it changes.
+--     own.page    the page: shown in place of a section's settings. It covers
+--                 the window right of the list (12 in from the line, 14 in
+--                 from the right and bottom, from 52 down).
+--     own.frame   the window
+-- and to call after that:
+--     own.Show()  put the page up (the window too, if it's shut)
+--     own.IsOn()  whether the page is up (whether or not the window is open)
+--     own.InSight(y, h)   scroll the list so this much of own.nav shows
+-- If it sets own.OnChange, that's called each time the page comes or goes, so
+-- the kit can light its rows to match. Build must leave the page alone
+-- otherwise: the window opens on its first section until own.Show.
 function Kit:BuildOptions()
+    local mine = self.cfg.optionsOwn
+    local OPT = OPT
+    if mine then
+        OPT = setmetatable({ w = mine.w, h = mine.h, maxH = mine.h, nav = mine.nav }, { __index = OPT })
+    end
     local ui = { sections = self:CollectOptions(), pages = {}, nav = {}, unfolded = {} }
     local name = self.prefix .. "Options"
     local f = OptPanel("Frame", name, UIParent)
     f:SetSize(OPT.w, OPT.h)
-    f:SetPoint("CENTER", 0, 40)
+    local at = mine and mine.pos and self.db[mine.pos]
+    if at then f:SetPoint(at[1], UIParent, at[2], at[3], at[4]) else f:SetPoint("CENTER", 0, 40) end
     f:SetFrameStrata("DIALOG")
     f:SetToplevel(true)
     f:EnableMouse(true)
@@ -8560,7 +8592,13 @@ function Kit:BuildOptions()
     f:SetClampedToScreen(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    f:SetScript("OnDragStop", function(w)
+        w:StopMovingOrSizing()
+        if mine and mine.pos then
+            local p, _, rp, x, y = w:GetPoint()
+            self.db[mine.pos] = { p, rp, x, y }
+        end
+    end)
     f:Hide()
     if UISpecialFrames then table.insert(UISpecialFrames, name) end -- Esc closes it
     -- (descriptions show beside the window, level with their setting)
@@ -8637,8 +8675,8 @@ function Kit:BuildOptions()
         local q = (e:GetText() or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
         if #q >= 2 then
             ShowSearch(self, q)
-        elseif ui.shown == ui.results then
-            ShowPage(self, ui.current)
+        elseif ui.results and ui.shown == ui.results then
+            if ui.own and ui.current == 0 then ui.own.Show() else ShowPage(self, ui.current) end
         end
     end)
     ui.search = sb
@@ -8652,16 +8690,20 @@ function Kit:BuildOptions()
     list:SetPoint("BOTTOMRIGHT", f, "BOTTOMLEFT", OPT.nav - 6, OPT.foot)
     local rows = CreateFrame("Frame", nil, list)
     list:SetScrollChild(rows)
+    -- (secs: the sections, under the kit's own part of the list if it has one)
+    local secs = CreateFrame("Frame", nil, rows)
+    secs:SetPoint("TOPLEFT")
+    local ownH = 0 -- (the kit's own part)
     local navY, lastGroup = 0, nil
     for i, sec in ipairs(ui.sections) do
         if sec.group and sec.group ~= lastGroup then
             lastGroup = sec.group
-            local g = rows:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            local g = secs:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             g:SetPoint("TOPLEFT", 2, -(navY + (i > 1 and 6 or 2)))
             g:SetText(sec.group:upper())
             navY = navY + (i > 1 and 22 or 18)
         end
-        local b = CreateFrame("Button", nil, rows)
+        local b = CreateFrame("Button", nil, secs)
         b:SetSize(OPT.nav - OPT.pad - 6, 22)
         b:SetPoint("TOPLEFT", 0, -navY)
         b.listY = navY
@@ -8686,6 +8728,7 @@ function Kit:BuildOptions()
         b:SetScript("OnClick", function() ShowPage(self, i) end)
         ui.nav[i] = b
     end
+    secs:SetSize(OPT.nav - OPT.pad - 6, navY)
     rows:SetSize(OPT.nav - OPT.pad - 6, navY)
     -- A thin gold mark beside the list shows where you are in it.
     local mark = f:CreateTexture(nil, "ARTWORK")
@@ -8693,12 +8736,12 @@ function Kit:BuildOptions()
     mark:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.6)
     local listH, listAt = navY, 0
     local function ScrollList(v)
-        local past = math.max(0, navY - listH)
+        local past = math.max(0, ownH + navY - listH)
         listAt = math.max(0, math.min(past, v))
         list:SetVerticalScroll(listAt)
         mark:SetShown(past > 0)
         if past > 0 then
-            local h = math.max(20, listH * listH / navY)
+            local h = math.max(20, listH * listH / (ownH + navY))
             mark:SetHeight(h)
             mark:ClearAllPoints()
             mark:SetPoint("TOPLEFT", list, "TOPRIGHT", 2, -listAt / past * (listH - h))
@@ -8710,7 +8753,7 @@ function Kit:BuildOptions()
     local function FitList()
         local around = OPT.head + 8 + OPT.foot
         local most = math.max(OPT.h, math.min(OPT.maxH, (UIParent:GetHeight() or OPT.maxH) - 40))
-        local h = math.max(OPT.h, math.min(most, navY + around))
+        local h = math.max(OPT.h, math.min(most, ownH + navY + around))
         f:SetHeight(h)
         listH = h - around
         ScrollList(listAt)
@@ -8718,13 +8761,14 @@ function Kit:BuildOptions()
     FitList()
     ui.FitList = FitList
     -- The chosen section is kept in sight (opened by name, say).
-    ui.ShowInList = function(b)
-        if b.listY < listAt then
-            ScrollList(b.listY)
-        elseif b.listY + 23 > listAt + listH then
-            ScrollList(b.listY + 23 - listH)
+    local function InSight(y, h)
+        if y < listAt then
+            ScrollList(y)
+        elseif y + h > listAt + listH then
+            ScrollList(y + h - listH)
         end
     end
+    ui.ShowInList = function(b) InSight(ownH + b.listY, 23) end
     -- Move everything and Key bindings, at the foot of the list.
     local move = CreateFrame("Button", nil, f)
     move:SetSize(OPT.nav - OPT.pad - 6, 20)
@@ -8869,6 +8913,54 @@ function Kit:BuildOptions()
         ui.FitList()
         self:PaintOptions()
     end)
+    if mine then
+        local own = { frame = f, navW = OPT.nav - OPT.pad - 6, InSight = InSight }
+        own.nav = CreateFrame("Frame", nil, rows)
+        own.nav:SetPoint("TOPLEFT")
+        own.nav:SetSize(own.navW, 1)
+        own.page = CreateFrame("Frame", nil, f)
+        own.page:SetPoint("TOPLEFT", OPT.nav + 12, -(OPT.head + 12))
+        own.page:SetPoint("BOTTOMRIGHT", -OPT.pad, OPT.pad)
+        own.page:Hide()
+        function own.SetNavHeight(h)
+            ownH = h
+            own.nav:SetHeight(math.max(1, h))
+            secs:ClearAllPoints()
+            secs:SetPoint("TOPLEFT", 0, -h)
+            rows:SetHeight(ownH + navY)
+            FitList()
+        end
+        function own.IsOn() return own.page:IsShown() and true or false end
+        function own.Changed()
+            if not own.OnChange then return end
+            local ok, err = pcall(own.OnChange)
+            if not ok then geterrorhandler()(err) end
+        end
+        function own.Leave()
+            if not own.IsOn() then return end
+            own.page:Hide()
+            scroll:Show()
+            own.Changed()
+        end
+        function own.Show()
+            if ui.search:GetText() ~= "" then
+                ui.quiet = true
+                ui.search:SetText("")
+                ui.quiet = nil
+            end
+            if ui.shown then ui.shown:Hide() end
+            ui.shown, ui.current = nil, 0
+            LightNav(ui, 0)
+            scroll:Hide()
+            track:Hide()
+            own.page:Show()
+            f:Show()
+            f:Raise()
+            own.Changed()
+        end
+        ui.own = own
+        mine.Build(self, own)
+    end
     self.optionsUI = ui
     ShowPage(self, 1)
 end
