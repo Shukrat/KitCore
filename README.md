@@ -42,6 +42,10 @@ From v43 every kit remembers whether you left it open: open when you log out or 
 
 From v44 a kit's page in Esc > Options > AddOns is a frame of its own instead of a row in the game's settings list. The game reuses those rows, and one that had shown a kit's button could block the Social page's Discord button (`ADDON_ACTION_FORBIDDEN` on `IsUserOAuthed`, blamed on the kit).
 
+From v44, if a kit's own settings window can't be built, the kit says so in chat with the error itself: "Settings window failed to load (Warlock.lua:1234: ...). /wk help lists the slash commands." (the first line of the error, without the folders in front of the file name). The full error still goes to the game's error frame for BugSack and the like. Before v44 that error was only in the error frame, which nobody sees with script errors off, and chat said the settings panel wasn't available on this build, which was wrong.
+
+From v44 a fight starting lets go of anything you're dragging (a kit button, a drawer's choice, a piece being placed), right where it is. The buttons are secure, so in combat an addon can't stop one moving: before this, a kit still held as a fight started stayed stuck to the mouse, under every click, until a reload. `C.FinishDrags()` does it, first thing on `PLAYER_REGEN_DISABLED`. A kit with a draggable secure frame of its own has to do the same.
+
 The class kits' shared parts (the range dot, and later the target bar, DoT bars, cooldown bar and proc timers) are in [Kit Class](https://github.com/Shukrat/KitClass), so First Aid, Camping and Fishing don't carry them.
 
 Every kit ships its own copy of `KitCore.lua`; the newest copy loaded runs for every kit (see `VERSION` at the top of the file).

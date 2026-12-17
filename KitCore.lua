@@ -122,6 +122,12 @@ local addonName, ns = ...
 -- part that opens under it (more = { { kind = "dropdown", ... } }), as on a
 -- page, not only tick boxes and chips.
 
+-- From v44, when a kit's own settings window fails to build, the kit says so
+-- in chat with the error itself ("Settings window failed to load (...)"),
+-- from wherever the window was opened. Before, the error only went to the
+-- game's error frame (unseen with script errors off) and the chat line
+-- wrongly said the kit had no settings panel on this build.
+
 local VERSION = 44
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
@@ -353,6 +359,7 @@ do
         Loc["The kit's settings are in its own window. Also from the minimap button, the kit's right-click menu or %s."] = "套件的设置在它自己的窗口中。也可从小地图按钮、套件的右键菜单或 %s 打开。"
         Loc["its slash command"] = "它的斜杠命令"
         Loc["Settings panel failed to load (%s). %s help lists the slash commands."] = "设置面板加载失败（%s）。%s help 可列出斜杠命令。"
+        Loc["Settings window failed to load (%s). %s help lists the slash commands."] = "设置窗口加载失败（%s）。%s help 可列出斜杠命令。"
         Loc["%s - settings"] = "%s - 设置"
         Loc["%s minimap - show or hide the minimap button"] = "%s minimap - 显示或隐藏小地图按钮"
         Loc["%s face up | down | left | right - which way the layout points"] = "%s face up | down | left | right - 布局朝向"
@@ -576,6 +583,7 @@ do
         Loc["The kit's settings are in its own window. Also from the minimap button, the kit's right-click menu or %s."] = "套件的設定在它自己的視窗中。也可從小地圖按鈕、套件的右鍵選單或 %s 開啟。"
         Loc["its slash command"] = "它的斜線指令"
         Loc["Settings panel failed to load (%s). %s help lists the slash commands."] = "設定面板載入失敗（%s）。%s help 可列出斜線指令。"
+        Loc["Settings window failed to load (%s). %s help lists the slash commands."] = "設定視窗載入失敗（%s）。%s help 可列出斜線指令。"
         Loc["%s - settings"] = "%s - 設定"
         Loc["%s minimap - show or hide the minimap button"] = "%s minimap - 顯示或隱藏小地圖按鈕"
         Loc["%s face up | down | left | right - which way the layout points"] = "%s face up | down | left | right - 佈局朝向"
@@ -1694,6 +1702,60 @@ local GRIP_CLICK = [[
     end
 ]]
 
+-- The kit button let go (or combat starting with it still held, see
+-- C.FinishDrags): it stays where it is, and that's saved. Out of combat only.
+function Kit:EndKitDrag()
+    if InCombatLockdown() then return end
+    local b, D = self.kit, self.Dock
+    if D and D.dragging and D.dragging.key == self.key then
+        D.DragStop(self.key)
+        return
+    end
+    -- The game reports the end of a drag even when it never started one
+    -- here (locked, or in combat): nothing moved, so nothing to save.
+    if not b.moving then return end
+    b.moving = nil
+    b:StopMovingOrSizing()
+    self:SavePosition()
+    self:KeepOnScreen()
+end
+
+-- A drawer's choice let go (see DropChoice). Out of combat only.
+function Kit:EndChoiceDrag(fly, btn)
+    if InCombatLockdown() or not btn.dragging then return end
+    btn.dragging = nil
+    btn:SetScript("OnUpdate", nil)
+    btn:StopMovingOrSizing()
+    Try(btn.SetUserPlaced, btn, false) -- (the game mustn't remember where it was dropped)
+    btn:SetFrameLevel(fly.panel:GetFrameLevel() + 2)
+    self:DropChoice(fly, btn)
+end
+
+-- (v44) Let go of everything being dragged, for every kit. The buttons are
+-- secure: in combat an addon can't call StopMovingOrSizing on them, so one
+-- still held as a fight starts would stay stuck to the mouse, under every
+-- click, until a reload. Called as combat starts (the last moment it's
+-- allowed), before anything else a kit does then, and again as it ends.
+function C.FinishDrags()
+    if InCombatLockdown() then return end
+    local function Safe(f, ...)
+        local ok, err = pcall(f, ...)
+        local h = not ok and geterrorhandler and geterrorhandler()
+        if h then h(err) end
+    end
+    for _, kit in ipairs(C.kits or {}) do
+        if kit.built and kit.kit then
+            -- (a kit built by an older copy has neither)
+            if kit.EndKitDrag then Safe(kit.EndKitDrag, kit) end
+            for _, fly in pairs(kit.EndChoiceDrag and kit.flyouts or {}) do
+                for _, b in pairs(fly.buttons or {}) do
+                    if b.dragging then Safe(kit.EndChoiceDrag, kit, fly, b) end
+                end
+            end
+        end
+    end
+end
+
 function Kit:BuildKit()
     local cfg, P = self.cfg, self.prefix
     local holder = CreateFrame("Frame", P .. "Holder", UIParent, "SecureHandlerStateTemplate")
@@ -1794,20 +1856,7 @@ function Kit:BuildKit()
             b:StartMoving()
         end
     end)
-    kit:SetScript("OnDragStop", function(b)
-        if InCombatLockdown() then return end
-        if self.Dock and self.Dock.dragging then
-            self.Dock.DragStop(self.key)
-            return
-        end
-        -- The game reports the end of a drag even when it never started one
-        -- here (locked, or in combat): nothing moved, so nothing to save.
-        if not b.moving then return end
-        b.moving = nil
-        b:StopMovingOrSizing()
-        self:SavePosition()
-        self:KeepOnScreen()
-    end)
+    kit:SetScript("OnDragStop", function() self:EndKitDrag() end)
     kit:SetScript("OnClick", function(_, button)
         if button == "RightButton" and IsShiftKeyDown() then
             self:OpenSettings()
@@ -2474,15 +2523,7 @@ function Kit:FlyButton(fly, i)
             btn:StartMoving()
             btn:SetScript("OnUpdate", function(f, dt) self:DragTick(fly, f, dt) end)
         end)
-        b:SetScript("OnDragStop", function(btn)
-            if not btn.dragging then return end
-            btn.dragging = nil
-            btn:SetScript("OnUpdate", nil)
-            btn:StopMovingOrSizing()
-            Try(btn.SetUserPlaced, btn, false) -- (the game mustn't remember where it was dropped)
-            btn:SetFrameLevel(fly.panel:GetFrameLevel() + 2)
-            self:DropChoice(fly, btn)
-        end)
+        b:SetScript("OnDragStop", function(btn) self:EndChoiceDrag(fly, btn) end)
     end
     fly.buttons[i] = b
     return b
@@ -4714,7 +4755,12 @@ end
 function Kit:OpenSettings()
     -- The kit's own window, for kits that have it; the game's options page
     -- otherwise (or if the window can't be made).
-    if self.cfg.optionsWindow and self:OpenOptions() then return end
+    if self.cfg.optionsWindow then
+        -- (v44) A kit with its own window has no other panel: if the window
+        -- can't be made, OpenOptions has already said why in chat.
+        if not self:OpenOptions() and self.openSettings then self.openSettings() end
+        return
+    end
     if self.openSettings then
         self.openSettings()
     else
@@ -5752,6 +5798,12 @@ function C.Place.Begin(key, frame, move)
     local d = { key = key, frame = frame, move = move, offX = x0 - mx, offY = y0 - my, downAt = { mx, my } }
     placeDrag = d
     frame:SetScript("OnUpdate", function()
+        -- (v44) A fight starting, or a release that never reached the piece
+        -- (it was hidden under the mouse): stop following the mouse.
+        if InCombatLockdown() or (IsMouseButtonDown and not IsMouseButtonDown("LeftButton")) then
+            if placeDrag == d then C.Place.Stop() else frame:SetScript("OnUpdate", nil) end
+            return
+        end
         local x, y = Cursor()
         if not d.moved and math.abs(x - d.downAt[1]) + math.abs(y - d.downAt[2]) < 3 then return end
         d.moved = true
@@ -8771,13 +8823,28 @@ function Kit:BuildOptions()
     ShowPage(self, 1)
 end
 
+-- Why the window couldn't be built, short enough for a chat line: the
+-- first line of the error, with the file's folders cut off the front
+-- (KitCore.lua:1234: ..., not the whole Interface\AddOns\... path).
+local function ShortError(err)
+    local s = tostring(err or "?"):match("^[^\n]*") or "?"
+    s = s:gsub("^.-([^/\\%s]+%.lua:%d+:)", "%1", 1)
+    if #s > 200 then s = s:sub(1, 197) .. "..." end
+    return s
+end
+Kit.ShortError = ShortError
+
 -- Open the window (built the first time), at a section if one's named.
+-- If it can't be built, the error goes to the game's error frame (BugSack
+-- and the like) and, from v44, to chat too, so it's seen with script errors
+-- off; returns false then.
 function Kit:OpenOptions(section)
     if not self.optionsUI then
         local ok, err = pcall(self.BuildOptions, self)
         if not ok then
             self.optionsUI = nil
-            geterrorhandler()(err)
+            self:Print((Loc["Settings window failed to load (%s). %s help lists the slash commands."]):format(ShortError(err), (self.cfg.slash and self.cfg.slash[1] or "")), true)
+            pcall(geterrorhandler(), err)
             return false
         end
     end
@@ -8951,6 +9018,9 @@ function Kit:OnEvent(event, ...)
         return self:Build()
     end
     if not self.built then return end
+
+    -- (first: the rest works from where the buttons are)
+    if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then C.FinishDrags() end
 
     local h = cfg.events and cfg.events[event]
     if h then h(self, ...) end
