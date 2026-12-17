@@ -141,7 +141,7 @@ local VERSION = 45
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
 -- each change while VERSION stays put; back to 0 with a new VERSION.
-local BUILD = 1
+local BUILD = 2
 local C = _G.KitCore
 if C and ((C.version or 0) > VERSION or ((C.version or 0) == VERSION and (C.build or 0) >= BUILD)) then
     ns.Core = C
@@ -968,7 +968,7 @@ C.BASE_CHAR = {
 --                 screen's middle); pop true: a slot shows only while its Pop
 --                 says so, and one ticked for the reminder panel goes there
 --                 instead; on(kit) false: the bar's off
---   MinimapCount(kit) -> n, { r, g, b }: a number on the minimap icon while
+--   MinimapCount(kit) -> n: a number on the minimap icon while
 --                 there's no kit button (nil or 0: none)
 --   MinimapTooltip(kit, tooltip)   lines for its tooltip then, under the name
 --   slash         { "/wk", "/warlockkit" }
@@ -7012,20 +7012,22 @@ function Kit:PaintMinimapCount()
     local _, dbi = MinimapLibs()
     local b = dbi and self.minimap and dbi:GetMinimapButton(self.prefix)
     if not b then return end
-    local n, c
-    if self:NoButton() then n, c = self.cfg.MinimapCount(self) end
+    local n = self:NoButton() and self.cfg.MinimapCount(self)
     local t = b.kcCount
     if not t then
         if not n or n == 0 then return end
         local over = CreateFrame("Frame", nil, b) -- (over the art and the highlight)
         over:SetAllPoints()
         over:SetFrameLevel(b:GetFrameLevel() + 3)
-        t = over:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-        t:SetPoint("BOTTOMRIGHT", 3, -2)
+        -- White with a thick dark edge, in the middle of the icon: readable over any art.
+        t = over:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
+        local font = t:GetFont()
+        if font then t:SetFont(font, 16, "THICKOUTLINE") end
+        t:SetTextColor(1, 1, 1)
+        t:SetPoint("CENTER", 0, 0)
         b.kcCount = t
     end
     t:SetText(n and n > 0 and n or "")
-    if c then t:SetTextColor(c[1], c[2], c[3]) end
 end
 
 ---------------------------------------------------------------------------
