@@ -128,12 +128,15 @@ local addonName, ns = ...
 -- game's error frame (unseen with script errors off) and the chat line
 -- wrongly said the kit had no settings panel on this build.
 
-local VERSION = 44
+-- From v45 buttons on a bar stay out while another kit is open from the same
+-- tuck box or pin. (Before, they went away with the kit's pinned slots.)
+
+local VERSION = 45
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
 -- each change while VERSION stays put; back to 0 with a new VERSION.
-local BUILD = 1
+local BUILD = 0
 local C = _G.KitCore
 if C and ((C.version or 0) > VERSION or ((C.version or 0) == VERSION and (C.build or 0) >= BUILD)) then
     ns.Core = C
@@ -3664,11 +3667,13 @@ function Kit:SlotVisible(slot, btn)
     local pop = slot.Pop and (not btn.hidden or still) and (slot.noMute or not self:Muted()) and slot.Pop(self, btn) or false
     local available = self.db.shown ~= false and (not btn.hidden or still)
     local pinned = self.cdb.pinned[slot.key] and true or false
-    local bar = btn.kcBar and true or false -- (on a bar: always out, there)
+    -- (on a bar: always out, there, even while another kit is open from the
+    -- same box or pin: it's away from the kit, so it's in nobody's way)
+    local bar = btn.kcBar and true or false
     local out = (pinned or pop or bar) and true or false
     -- (pinned: it stays by the kit, reminder or not; on a bar: it stays on the bar)
     local panel = available and pop and (self.cfg.panelPinned or not pinned) and not bar and self:PanelAssigned(slot) or false
-    local visible = available and not btn.hidden and (self.open or (out and (pinned or not panel) and not self.tucked and not self.quiet)) and true or false
+    local visible = available and not btn.hidden and (self.open or bar or (out and (pinned or not panel) and not self.tucked and not self.quiet)) and true or false
     return visible, available, pop, panel and true or false
 end
 
