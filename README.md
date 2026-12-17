@@ -40,6 +40,8 @@ From v41 a closed kit's buttons in a tuck box keep their order in the box's row:
 
 From v43 every kit remembers whether you left it open: open when you log out or reload, it opens again once you're in the world (as the fight ends, if you come in fighting, unless you open or close it yourself first). It's saved per character (`open` in the kit's character settings). Editing the layout and Quick Keybind Mode don't count: what's saved is how the kit was before you went into them.
 
+From v44 a kit's page in Esc > Options > AddOns is a frame of its own instead of a row in the game's settings list. The game reuses those rows, and one that had shown a kit's button could block the Social page's Discord button (`ADDON_ACTION_FORBIDDEN` on `IsUserOAuthed`, blamed on the kit).
+
 The class kits' shared parts (the range dot, and later the target bar, DoT bars, cooldown bar and proc timers) are in [Kit Class](https://github.com/Shukrat/KitClass), so First Aid, Camping and Fishing don't carry them.
 
 Every kit ships its own copy of `KitCore.lua`; the newest copy loaded runs for every kit (see `VERSION` at the top of the file).

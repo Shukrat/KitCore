@@ -122,7 +122,7 @@ local addonName, ns = ...
 -- part that opens under it (more = { { kind = "dropdown", ... } }), as on a
 -- page, not only tick boxes and chips.
 
-local VERSION = 43
+local VERSION = 44
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
@@ -8793,25 +8793,40 @@ end
 
 -- The kit's entry in Esc > Options > AddOns for a kit with its own window:
 -- one button, which closes the game's options and opens the kit's window.
+-- (v44) A page of the kit's own (a canvas), not rows in the game's list: the
+-- game reuses its rows, and one that has shown an addon's button stays
+-- tainted. The Discord button on the Social page is the same kind of row, and
+-- drawing it in a tainted one is blocked with an ADDON_ACTION_FORBIDDEN on
+-- IsUserOAuthed, blamed on the kit. For the same reason, nothing here writes
+-- to the category or layout the game hands back.
 function Kit:BuildSettingsLink()
-    local category, layout = Settings.RegisterVerticalLayoutCategory(self.name)
-    local function Open()
+    local page = CreateFrame("Frame")
+    page:Hide()
+    local title = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 16, -16)
+    title:SetText((Loc["%s settings"]):format(self.name))
+    local words = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    words:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -12)
+    words:SetWidth(560)
+    words:SetJustifyH("LEFT")
+    words:SetText((Loc["The kit's settings are in its own window. Also from the minimap button, the kit's right-click menu or %s."]):format(self.cfg.slash and self.cfg.slash[1] or Loc["its slash command"]))
+    local open = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
+    open:SetSize(160, 26)
+    open:SetPoint("TOPLEFT", words, "BOTTOMLEFT", 0, -14)
+    open:SetText(Loc["Open"])
+    open:SetScript("OnClick", function()
         if SettingsPanel and SettingsPanel:IsShown() and HideUIPanel then pcall(HideUIPanel, SettingsPanel) end
         local ui = self.optionsUI
         if not (ui and ui.frame and ui.frame:IsShown()) then self:OpenOptions() end
-    end
-    if CreateSettingsButtonInitializer then
-        layout:AddInitializer(CreateSettingsButtonInitializer((Loc["%s settings"]):format(self.name), Loc["Open"], Open,
-            (Loc["The kit's settings are in its own window. Also from the minimap button, the kit's right-click menu or %s."]):format(self.cfg.slash and self.cfg.slash[1] or Loc["its slash command"]), true))
-    end
-    Settings.RegisterAddOnCategory(category)
+    end)
+    Settings.RegisterAddOnCategory((Settings.RegisterCanvasLayoutCategory(page, self.name)))
 end
 
 function Kit:SetupSettings()
     -- A kit with its own window keeps its settings there only (v17): its
     -- entry in Esc > Options > AddOns is just a button that opens the window.
     if self.cfg.optionsWindow then
-        if Settings and Settings.RegisterVerticalLayoutCategory then
+        if Settings and Settings.RegisterCanvasLayoutCategory then
             pcall(self.BuildSettingsLink, self)
         end
         return
