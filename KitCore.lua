@@ -122,7 +122,7 @@ local addonName, ns = ...
 -- part that opens under it (more = { { kind = "dropdown", ... } }), as on a
 -- page, not only tick boxes and chips.
 
-local VERSION = 43
+local VERSION = 44
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
@@ -1694,6 +1694,60 @@ local GRIP_CLICK = [[
     end
 ]]
 
+-- The kit button let go (or combat starting with it still held, see
+-- C.FinishDrags): it stays where it is, and that's saved. Out of combat only.
+function Kit:EndKitDrag()
+    if InCombatLockdown() then return end
+    local b, D = self.kit, self.Dock
+    if D and D.dragging and D.dragging.key == self.key then
+        D.DragStop(self.key)
+        return
+    end
+    -- The game reports the end of a drag even when it never started one
+    -- here (locked, or in combat): nothing moved, so nothing to save.
+    if not b.moving then return end
+    b.moving = nil
+    b:StopMovingOrSizing()
+    self:SavePosition()
+    self:KeepOnScreen()
+end
+
+-- A drawer's choice let go (see DropChoice). Out of combat only.
+function Kit:EndChoiceDrag(fly, btn)
+    if InCombatLockdown() or not btn.dragging then return end
+    btn.dragging = nil
+    btn:SetScript("OnUpdate", nil)
+    btn:StopMovingOrSizing()
+    Try(btn.SetUserPlaced, btn, false) -- (the game mustn't remember where it was dropped)
+    btn:SetFrameLevel(fly.panel:GetFrameLevel() + 2)
+    self:DropChoice(fly, btn)
+end
+
+-- (v44) Let go of everything being dragged, for every kit. The buttons are
+-- secure: in combat an addon can't call StopMovingOrSizing on them, so one
+-- still held as a fight starts would stay stuck to the mouse, under every
+-- click, until a reload. Called as combat starts (the last moment it's
+-- allowed), before anything else a kit does then, and again as it ends.
+function C.FinishDrags()
+    if InCombatLockdown() then return end
+    local function Safe(f, ...)
+        local ok, err = pcall(f, ...)
+        local h = not ok and geterrorhandler and geterrorhandler()
+        if h then h(err) end
+    end
+    for _, kit in ipairs(C.kits or {}) do
+        if kit.built and kit.kit then
+            -- (a kit built by an older copy has neither)
+            if kit.EndKitDrag then Safe(kit.EndKitDrag, kit) end
+            for _, fly in pairs(kit.EndChoiceDrag and kit.flyouts or {}) do
+                for _, b in pairs(fly.buttons or {}) do
+                    if b.dragging then Safe(kit.EndChoiceDrag, kit, fly, b) end
+                end
+            end
+        end
+    end
+end
+
 function Kit:BuildKit()
     local cfg, P = self.cfg, self.prefix
     local holder = CreateFrame("Frame", P .. "Holder", UIParent, "SecureHandlerStateTemplate")
@@ -1794,20 +1848,7 @@ function Kit:BuildKit()
             b:StartMoving()
         end
     end)
-    kit:SetScript("OnDragStop", function(b)
-        if InCombatLockdown() then return end
-        if self.Dock and self.Dock.dragging then
-            self.Dock.DragStop(self.key)
-            return
-        end
-        -- The game reports the end of a drag even when it never started one
-        -- here (locked, or in combat): nothing moved, so nothing to save.
-        if not b.moving then return end
-        b.moving = nil
-        b:StopMovingOrSizing()
-        self:SavePosition()
-        self:KeepOnScreen()
-    end)
+    kit:SetScript("OnDragStop", function() self:EndKitDrag() end)
     kit:SetScript("OnClick", function(_, button)
         if button == "RightButton" and IsShiftKeyDown() then
             self:OpenSettings()
@@ -2474,15 +2515,7 @@ function Kit:FlyButton(fly, i)
             btn:StartMoving()
             btn:SetScript("OnUpdate", function(f, dt) self:DragTick(fly, f, dt) end)
         end)
-        b:SetScript("OnDragStop", function(btn)
-            if not btn.dragging then return end
-            btn.dragging = nil
-            btn:SetScript("OnUpdate", nil)
-            btn:StopMovingOrSizing()
-            Try(btn.SetUserPlaced, btn, false) -- (the game mustn't remember where it was dropped)
-            btn:SetFrameLevel(fly.panel:GetFrameLevel() + 2)
-            self:DropChoice(fly, btn)
-        end)
+        b:SetScript("OnDragStop", function(btn) self:EndChoiceDrag(fly, btn) end)
     end
     fly.buttons[i] = b
     return b
@@ -5752,6 +5785,12 @@ function C.Place.Begin(key, frame, move)
     local d = { key = key, frame = frame, move = move, offX = x0 - mx, offY = y0 - my, downAt = { mx, my } }
     placeDrag = d
     frame:SetScript("OnUpdate", function()
+        -- (v44) A fight starting, or a release that never reached the piece
+        -- (it was hidden under the mouse): stop following the mouse.
+        if InCombatLockdown() or (IsMouseButtonDown and not IsMouseButtonDown("LeftButton")) then
+            if placeDrag == d then C.Place.Stop() else frame:SetScript("OnUpdate", nil) end
+            return
+        end
         local x, y = Cursor()
         if not d.moved and math.abs(x - d.downAt[1]) + math.abs(y - d.downAt[2]) < 3 then return end
         d.moved = true
@@ -8936,6 +8975,9 @@ function Kit:OnEvent(event, ...)
         return self:Build()
     end
     if not self.built then return end
+
+    -- (first: the rest works from where the buttons are)
+    if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then C.FinishDrags() end
 
     local h = cfg.events and cfg.events[event]
     if h then h(self, ...) end

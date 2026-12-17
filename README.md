@@ -40,6 +40,8 @@ From v41 a closed kit's buttons in a tuck box keep their order in the box's row:
 
 From v43 every kit remembers whether you left it open: open when you log out or reload, it opens again once you're in the world (as the fight ends, if you come in fighting, unless you open or close it yourself first). It's saved per character (`open` in the kit's character settings). Editing the layout and Quick Keybind Mode don't count: what's saved is how the kit was before you went into them.
 
+From v44 a fight starting lets go of anything you're dragging (a kit button, a drawer's choice, a piece being placed), right where it is. The buttons are secure, so in combat an addon can't stop one moving: before this, a kit still held as a fight started stayed stuck to the mouse, under every click, until a reload. `C.FinishDrags()` does it, first thing on `PLAYER_REGEN_DISABLED`. A kit with a draggable secure frame of its own has to do the same.
+
 The class kits' shared parts (the range dot, and later the target bar, DoT bars, cooldown bar and proc timers) are in [Kit Class](https://github.com/Shukrat/KitClass), so First Aid, Camping and Fishing don't carry them.
 
 Every kit ships its own copy of `KitCore.lua`; the newest copy loaded runs for every kit (see `VERSION` at the top of the file).
