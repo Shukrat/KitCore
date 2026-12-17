@@ -48,6 +48,8 @@ From v44 a fight starting lets go of anything you're dragging (a kit button, a d
 
 From v45 a kit can put a page of its own in its settings window, with a list of its own over the sections (`cfg.optionsOwn`: the window's size, where its place is saved, and a `Build` that fills the page in). Consumables Manager's sets live there. A kit that doesn't set it gets the window exactly as before.
 
+From v45 a kit can also do without its kit button (`cfg.noButton`): just its minimap icon (left-click settings, right-click the kit's menu, with a count on it), and the buttons it names on bars of their own (`cfg.ownBars`), moved as one piece each. Consumables Manager uses it. See "Without the kit button" in `KitCore.lua`.
+
 The class kits' shared parts (the range dot, and later the target bar, DoT bars, cooldown bar and proc timers) are in [Kit Class](https://github.com/Shukrat/KitClass), so First Aid, Camping and Fishing don't carry them.
 
 Every kit ships its own copy of `KitCore.lua`; the newest copy loaded runs for every kit (see `VERSION` at the top of the file).
