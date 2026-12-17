@@ -127,7 +127,7 @@ local VERSION = 44
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
 -- each change while VERSION stays put; back to 0 with a new VERSION.
-local BUILD = 0
+local BUILD = 1
 local C = _G.KitCore
 if C and ((C.version or 0) > VERSION or ((C.version or 0) == VERSION and (C.build or 0) >= BUILD)) then
     ns.Core = C
@@ -5133,7 +5133,9 @@ end
 -- that opens it (v17).
 ---------------------------------------------------------------------------
 
-local OPT = { w = 680, h = 620, nav = 172, head = 40, pad = 14, gap = 14 }
+-- (h: at least this tall; the window grows to maxH so its list fits, and the
+-- list scrolls past that. foot: the room under the list for its last rows.)
+local OPT = { w = 680, h = 620, maxH = 720, foot = 68, nav = 172, head = 40, pad = 14, gap = 14 }
 local GOLD = { 0.78, 0.64, 0.3 }
 local WHITE8 = "Interface\\Buttons\\WHITE8X8"
 
@@ -8455,6 +8457,7 @@ local function LightNav(ui, index)
         nav.bar:SetShown(on)
         nav.sel:SetShown(on)
     end
+    if ui.nav[index] then ui.ShowInList(ui.nav[index]) end
 end
 
 local function ShowPage(kit, index)
@@ -8629,19 +8632,26 @@ function Kit:BuildOptions()
 
     -- Sections down the left, with a faint gold line beside them.
     -- Grouped under small grey labels (Kit, the kit's name, and any groups
-    -- the kit names).
-    local navY, lastGroup = OPT.head + 8, nil
+    -- the kit names). The list scrolls with the mouse wheel when there are
+    -- more sections than fit above Move everything.
+    local list = CreateFrame("ScrollFrame", nil, f)
+    list:SetPoint("TOPLEFT", OPT.pad, -(OPT.head + 8))
+    list:SetPoint("BOTTOMRIGHT", f, "BOTTOMLEFT", OPT.nav - 6, OPT.foot)
+    local rows = CreateFrame("Frame", nil, list)
+    list:SetScrollChild(rows)
+    local navY, lastGroup = 0, nil
     for i, sec in ipairs(ui.sections) do
         if sec.group and sec.group ~= lastGroup then
             lastGroup = sec.group
-            local g = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-            g:SetPoint("TOPLEFT", OPT.pad + 2, -(navY + (i > 1 and 6 or 2)))
+            local g = rows:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            g:SetPoint("TOPLEFT", 2, -(navY + (i > 1 and 6 or 2)))
             g:SetText(sec.group:upper())
             navY = navY + (i > 1 and 22 or 18)
         end
-        local b = CreateFrame("Button", nil, f)
+        local b = CreateFrame("Button", nil, rows)
         b:SetSize(OPT.nav - OPT.pad - 6, 22)
-        b:SetPoint("TOPLEFT", OPT.pad, -navY)
+        b:SetPoint("TOPLEFT", 0, -navY)
+        b.listY = navY
         navY = navY + 23
         b.sel = b:CreateTexture(nil, "BACKGROUND")
         b.sel:SetAllPoints()
@@ -8662,6 +8672,45 @@ function Kit:BuildOptions()
         b.text:SetText(sec.title)
         b:SetScript("OnClick", function() ShowPage(self, i) end)
         ui.nav[i] = b
+    end
+    rows:SetSize(OPT.nav - OPT.pad - 6, navY)
+    -- A thin gold mark beside the list shows where you are in it.
+    local mark = f:CreateTexture(nil, "ARTWORK")
+    mark:SetWidth(2)
+    mark:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.6)
+    local listH, listAt = navY, 0
+    local function ScrollList(v)
+        local past = math.max(0, navY - listH)
+        listAt = math.max(0, math.min(past, v))
+        list:SetVerticalScroll(listAt)
+        mark:SetShown(past > 0)
+        if past > 0 then
+            local h = math.max(20, listH * listH / navY)
+            mark:SetHeight(h)
+            mark:ClearAllPoints()
+            mark:SetPoint("TOPLEFT", list, "TOPRIGHT", 2, -listAt / past * (listH - h))
+        end
+    end
+    list:EnableMouseWheel(true)
+    list:SetScript("OnMouseWheel", function(_, delta) ScrollList(listAt - delta * 46) end)
+    -- As tall as the list needs, within maxH and the screen.
+    local function FitList()
+        local around = OPT.head + 8 + OPT.foot
+        local most = math.max(OPT.h, math.min(OPT.maxH, (UIParent:GetHeight() or OPT.maxH) - 40))
+        local h = math.max(OPT.h, math.min(most, navY + around))
+        f:SetHeight(h)
+        listH = h - around
+        ScrollList(listAt)
+    end
+    FitList()
+    ui.FitList = FitList
+    -- The chosen section is kept in sight (opened by name, say).
+    ui.ShowInList = function(b)
+        if b.listY < listAt then
+            ScrollList(b.listY)
+        elseif b.listY + 23 > listAt + listH then
+            ScrollList(b.listY + 23 - listH)
+        end
     end
     -- Move everything and Key bindings, at the foot of the list.
     local move = CreateFrame("Button", nil, f)
@@ -8804,6 +8853,7 @@ function Kit:BuildOptions()
     ui.frame = f
     f:SetScript("OnShow", function()
         pcall(HeaderArt)
+        ui.FitList()
         self:PaintOptions()
     end)
     self.optionsUI = ui
