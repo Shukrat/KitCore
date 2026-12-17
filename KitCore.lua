@@ -141,7 +141,7 @@ local VERSION = 45
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
 -- each change while VERSION stays put; back to 0 with a new VERSION.
-local BUILD = 2
+local BUILD = 3
 local C = _G.KitCore
 if C and ((C.version or 0) > VERSION or ((C.version or 0) == VERSION and (C.build or 0) >= BUILD)) then
     ns.Core = C
@@ -970,6 +970,8 @@ C.BASE_CHAR = {
 --                 instead; on(kit) false: the bar's off
 --   MinimapCount(kit) -> n: a number on the minimap icon while
 --                 there's no kit button (nil or 0: none)
+--   minimapPlain  (v45) round art with no rim of its own for the minimap icon,
+--                 drawn inside the usual gold ring (instead of minimapArt)
 --   MinimapTooltip(kit, tooltip)   lines for its tooltip then, under the name
 --   slash         { "/wk", "/warlockkit" }
 --   bindingHeader "WARLOCKKIT" (as in Bindings.xml)
@@ -4742,6 +4744,24 @@ function U.StyleMinimapArt(name, art, glow)
     end
 end
 
+-- (v45) The other look, for a kit with cfg.minimapPlain: art with no rim of
+-- its own, inside the gold ring every minimap icon has. LibDBIcon's border and
+-- backing stay; the art, round already, fills the ring.
+function U.PlainMinimapArt(name)
+    local _, dbi = MinimapLibs()
+    local b = dbi and dbi:GetMinimapButton(name)
+    if not (b and b.icon) then return end
+    local size = 20
+    b.icon:SetSize(size, size)
+    b.icon:ClearAllPoints()
+    -- (the ring's middle, where LibDBIcon centres its own icon on each client)
+    if WOW_PROJECT_ID and WOW_PROJECT_ID == WOW_PROJECT_MAINLINE then
+        b.icon:SetPoint("CENTER")
+    else
+        b.icon:SetPoint("CENTER", b, "TOPLEFT", 15.5, -14.5)
+    end
+end
+
 -- (Kept for kits that call it: LibDBIcon does the placing now.)
 function Kit:PlaceMinimap()
     local _, dbi = MinimapLibs()
@@ -4767,10 +4787,11 @@ function Kit:SetupMinimap()
         db.minimapIcon = { minimapPos = (db.minimapAngle or 200) % 360 } -- the spot from before v19
     end
     local art = self.cfg.minimapArt and Val(self.cfg.minimapArt, self)
+    local plain = self.cfg.minimapPlain and Val(self.cfg.minimapPlain, self)
     local obj = ldb:GetDataObjectByName(name) or ldb:NewDataObject(name, {
         type = "launcher",
         label = self.name,
-        icon = art or Val(self.cfg.minimapIcon, self) or 134400,
+        icon = plain or art or Val(self.cfg.minimapIcon, self) or 134400,
     })
     obj.OnClick = function(b, mouse)
         if mouse == "RightButton" then
@@ -4792,7 +4813,8 @@ function Kit:SetupMinimap()
     end
     if not dbi:IsRegistered(name) then dbi:Register(name, obj, db.minimapIcon) end
     self.minimap = dbi:GetMinimapButton(name)
-    if art then U.StyleMinimapArt(name, art, self.media .. "glow_ring") end
+    if plain then U.PlainMinimapArt(name)
+    elseif art then U.StyleMinimapArt(name, art, self.media .. "glow_ring") end
     self:ApplyMinimap()
 end
 
@@ -7024,7 +7046,7 @@ function Kit:PaintMinimapCount()
         local font = t:GetFont()
         if font then t:SetFont(font, 16, "THICKOUTLINE") end
         t:SetTextColor(1, 1, 1)
-        t:SetPoint("CENTER", 0, 0)
+        t:SetPoint("CENTER", b.icon or b, "CENTER", 0, 0)
         b.kcCount = t
     end
     t:SetText(n and n > 0 and n or "")
