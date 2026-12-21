@@ -138,13 +138,22 @@ local addonName, ns = ...
 --
 -- Also from v45 buttons on a bar stay out while another kit is open from the same
 -- tuck box or pin. (Before, they went away with the kit's pinned slots.)
+--
+-- From v46 a hover count that's gone wrong can't hold the kit open, or keep
+-- it from fading, for good. The count goes up on every OnEnter and down on
+-- every OnLeave, so an OnEnter with no OnLeave to match (a button running
+-- its own OnEnter again to refresh its tooltip, a frame hidden or moved from
+-- under a still pointer) left it above 0 forever: Close the kit by itself
+-- worked after a reload and then never again. Now the count is checked
+-- against where the pointer really is before it keeps the kit open. See
+-- Kit:HealHover.
 
-local VERSION = 45
+local VERSION = 46
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
 -- each change while VERSION stays put; back to 0 with a new VERSION.
-local BUILD = 4
+local BUILD = 0
 local C = _G.KitCore
 if C and ((C.version or 0) > VERSION or ((C.version or 0) == VERSION and (C.build or 0) >= BUILD)) then
     ns.Core = C
@@ -1142,12 +1151,29 @@ function Kit:TipOwner(owner)
     if self.db.tooltipDefault then DefaultAnchor(owner) else GameTooltip:SetOwner(owner, "ANCHOR_RIGHT") end
 end
 
+-- The frame under the pointer, or nil.
+local function PointerFrame()
+    local foci = GetMouseFoci and GetMouseFoci()
+    if foci then return foci[1] end
+    return GetMouseFocus and GetMouseFocus() or nil
+end
+
 -- Hovering the kit button, a slot or a sub. Leaving hides the tooltip,
 -- unless the kit's slots are sliding: then the tooltip stays as it is until
 -- they've settled (SettleTip), so it doesn't flicker as slots pass under a
 -- still pointer.
 function Kit:Hover(on)
     self.hovering = math.max(0, self.hovering + (on and 1 or -1))
+    if on then
+        -- (what's under the pointer as it comes on: kept to check against, see HealHover)
+        local f = PointerFrame()
+        if f then
+            self.hoverFrames = self.hoverFrames or setmetatable({}, { __mode = "k" })
+            self.hoverFrames[f] = true
+        end
+    elseif self.hovering > 0 then
+        self:HealHover() -- (still counting the mouse on the kit as it leaves something: is it?)
+    end
     self:ArmOpenFade()
     self:ApplyFade()
     if not on and not self:Sliding() then GameTooltip:Hide() end
@@ -3045,18 +3071,20 @@ function Kit:FadeIdle()
 end
 
 -- Fade when left open: back to full now, and start counting again if the kit
--- is open with the mouse off it and no drawer out. Anything that changes one
+-- is open with no drawer out (with the mouse on it, the count finds that when
+-- it runs out, and leaving starts it again). Anything that changes one
 -- of those comes through here, so a count that's overtaken just does nothing.
 function Kit:ArmOpenFade()
     self:ArmAutoClose() -- (the same moments start its count again)
     self.openFaded = nil
     self.openFadeCount = (self.openFadeCount or 0) + 1
     if self.qkbOpen then return end
-    if not self.db.fadeOpen or not self.open or self.hovering > 0 or self.flyOpen then return end
+    if not self.db.fadeOpen or not self.open or self.flyOpen then return end
     if not (C_Timer and C_Timer.After) then return end
     local count = self.openFadeCount
     C_Timer.After(self.db.fadeOpenAfter or 5, function()
         if count ~= self.openFadeCount then return end
+        if self.hovering > 0 and not self:HealHover() then return end -- (v46: on it by the pointer too?)
         self.openFaded = true
         self:ApplyFade()
     end)
@@ -3069,21 +3097,65 @@ end
 -- using it. Editing the layout and Quick Keybind Mode keep it open. Code
 -- can't close a kit in combat, so a count that runs out in a fight closes
 -- the kit as the fight ends (unless you've moused onto it since).
-function Kit:AutoCloseReady()
+-- (v46) The count starts even with the mouse counted on the kit, and when
+-- it runs out the hover count is checked against the pointer (HealHover):
+-- really on the kit, nothing happens (leaving starts the count again); a
+-- count gone wrong is put right and the kit closes.
+function Kit:AutoCloseReady(anyHover)
     return self.db.autoClose and self.open and self.built and not self.qkbOpen and not self.editing
-        and self.hovering == 0 and not self.flyOpen and self.db.shown ~= false
+        and (anyHover or self.hovering == 0) and not self.flyOpen and self.db.shown ~= false
+end
+
+-- Ready to close, the mouse off the kit by the pointer itself (v46).
+function Kit:AutoCloseNow()
+    if not self:AutoCloseReady(true) then return false end
+    if self.hovering > 0 then
+        if not self:HealHover() then return false end
+        self:ApplyFade()
+    end
+    return true
 end
 
 function Kit:ArmAutoClose()
     self.autoCloseCount = (self.autoCloseCount or 0) + 1
     self.autoCloseDue = nil
-    if not self:AutoCloseReady() or not (C_Timer and C_Timer.After) then return end
+    if not self:AutoCloseReady(true) or not (C_Timer and C_Timer.After) then return end
     local count = self.autoCloseCount
     C_Timer.After(math.max(1, self.db.autoCloseAfter or 10), function()
-        if count ~= self.autoCloseCount or not self:AutoCloseReady() then return end
+        if count ~= self.autoCloseCount or not self:AutoCloseNow() then return end
         if InCombatLockdown() then self.autoCloseDue = true return end
         self:SetOpen(false)
     end)
+end
+
+-- (v46) The hover count only goes wrong one way: an OnEnter with no OnLeave
+-- to match. A button running its own OnEnter again to refresh its tooltip
+-- does it, and so can a frame hidden or moved from under a still pointer.
+-- Then the count never gets back to 0 and the kit thinks the mouse is on it
+-- for good: it never closes by itself and never fades. So before the count
+-- holds the kit open, check it: if nothing of the kit's is under the
+-- pointer, it's wrong, and goes back to 0. True if it was put right.
+function Kit:HealHover()
+    if self.hovering == 0 or self:PointerOnKit() then return false end
+    self.hovering = 0
+    if self.hoverFrames then wipe(self.hoverFrames) end
+    return true
+end
+
+-- Whether the pointer is on anything of this kit's: its button, a slot (or
+-- its copy in the reminder panel), the open drawer, or anything that was
+-- under the pointer when a hover was counted (the kit's own extras, like
+-- Warlock Kit's summon list).
+function Kit:PointerOnKit()
+    local function On(f) return f and f.IsVisible and f:IsVisible() and f:IsMouseOver() end
+    if On(self.kit) or On(self.grip) or On(self.flyOpen) then return true end
+    for _, btn in pairs(self.slots) do
+        if On(btn) or On(btn.twin) then return true end
+    end
+    for f in pairs(self.hoverFrames or {}) do
+        if On(f) then return true end
+    end
+    return false
 end
 
 -- One slot's alpha: faded (as far as the fade has got), dimmed while another slot's flyout is
@@ -9593,7 +9665,7 @@ function Kit:OnEvent(event, ...)
             C_Timer.After(0.1, function()
                 if not self.autoCloseDue or InCombatLockdown() then return end
                 self.autoCloseDue = nil
-                if self:AutoCloseReady() then self:SetOpen(false) end
+                if self:AutoCloseNow() then self:SetOpen(false) end
             end)
         end
         -- Moved or opened in combat: catch the dock up a frame from now (see
