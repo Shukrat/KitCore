@@ -50,6 +50,8 @@ From v45 a kit can put a page of its own in its settings window, with a list of 
 
 From v45 a kit can also do without its kit button (`cfg.noButton`): just its minimap icon (left-click settings, right-click the kit's menu, with a count on it), and the buttons it names on bars of their own (`cfg.ownBars`), moved as one piece each. Consumables Manager uses it. See "Without the kit button" in `KitCore.lua`.
 
+From v46 a hover count gone wrong can't hold a kit open, or keep it from fading, for good. The count goes up on each OnEnter and down on each OnLeave, so an OnEnter with no OnLeave to match (a button running its own OnEnter again to refresh its tooltip, or a frame hidden or moved from under a still pointer) kept it above 0: Close the kit by itself worked after a reload and then never again, and Fade when left open stopped fading. Now, when the mouse leaves something with the count still above 0, and when either count runs out, Kit Core checks whether the pointer is really on anything of the kit's (`Kit:PointerOnKit`: its button, slots and their reminder-panel copies, the open drawer, and whatever was under the pointer when a hover was counted) and puts the count back to 0 if not (`Kit:HealHover`). A kit's own buttons should still refresh a tooltip without calling their OnEnter again.
+
 The class kits' shared parts (the range dot, and later the target bar, DoT bars, cooldown bar and proc timers) are in [Kit Class](https://github.com/Shukrat/KitClass), so First Aid, Camping and Fishing don't carry them.
 
 Every kit ships its own copy of `KitCore.lua`; the newest copy loaded runs for every kit (see `VERSION` at the top of the file).
