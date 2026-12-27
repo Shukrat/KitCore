@@ -77,6 +77,8 @@ The kit's `.toc` loads `Libs\KitCore\Libs\Libs.xml` first (from v19: LibStub, Ca
 
 The kit ships the art Kit Core uses in its own `media` folder: `circle_mask`, `glow_ring`, `pin_dot`, `slot_border`, `ring_slot_*` and `ring_prof_*`, plus `zone_ring` for a kit that uses `zones` (v23).
 
+A kit with `cfg.softSquare` (v47) also ships `soft_mask`, `soft_glow`, `soft_slot_*` and `soft_prof_*`, the same sizes as the round pieces they stand in for (Warlock Kit's `art/soft_square.py` makes them from the round ones). Its Look page then has a **Button shape** choice: round, or a soft square in the same gold rim (`db.shape`). The kit's own button stays round. `Kit:ShapeArt("circle_mask")` (or `glow_ring`, `ring_slot_`, `ring_prof_`) gives the art for the shape in use, for buttons a kit draws itself, and `cfg.OnShapes` runs when it changes. Squares need more room round a ring than circles do, so the layout spreads just enough that their corners don't meet (`Kit:SoftSpread`).
+
 ## ForeverImmersion
 
 Each kit adds itself to the shared `ForeverUI.elements` list, so ForeverImmersion (and anything else that reads it) lists it as its own element, named after the kit. The frame it's given is `<prefix>Area` (e.g. `CampingKitArea`): an empty frame that follows the bounds of what the kit shows, for the mouseover reveal and the editor's box. Alpha set on it goes to the kit's holder, so the whole kit fades together. Kits show in every situation but Mount until the player changes it there.

@@ -152,13 +152,17 @@ local addonName, ns = ...
 -- its button there and it snaps onto the ring, pull it off and it's back on
 -- the screen. It opens into a tray by the icon, and buttons drag out of the
 -- tray onto bars. See "On the minimap".
+--
+-- Also from v47, a kit with cfg.softSquare (and the art for it) has a Button
+-- shape choice: round, or a soft square (Shuklock's Unit Frames' shape) in
+-- the same gold rim. See "Button shape".
 
 local VERSION = 47
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
 -- each change while VERSION stays put; back to 0 with a new VERSION.
-local BUILD = 0
+local BUILD = 1
 local C = _G.KitCore
 if C and ((C.version or 0) > VERSION or ((C.version or 0) == VERSION and (C.build or 0) >= BUILD)) then
     ns.Core = C
@@ -263,6 +267,10 @@ do
         Loc["How faded"] = "淡出程度"
         Loc["How see-through the kit's slots get when it fades: 0% is gone until you mouse over. The kit button fades half as much, so you can still find it."] = "淡出时套件栏位的透明程度：0% 表示完全消失，直到鼠标移上去。套件按钮只淡出一半，方便你找到它。"
         Loc["Look"] = "外观"
+        Loc["Button shape"] = "按钮形状"
+        Loc["The kit's buttons: round, or soft squares like Shuklock's Unit Frames. The kit's own button stays round."] = "套件的按钮：圆形，或像 Shuklock's Unit Frames 那样的圆角方形。套件自己的按钮保持圆形。"
+        Loc["Round"] = "圆形"
+        Loc["Soft square"] = "圆角方形"
         Loc["Size"] = "大小"
         Loc["Whole kit"] = "整个套件"
         Loc["The whole kit: the center icon, the buttons round it and the space between them."] = "整个套件：中心图标、周围的按钮以及它们之间的间距。"
@@ -504,6 +512,10 @@ do
         Loc["How faded"] = "淡出程度"
         Loc["How see-through the kit's slots get when it fades: 0% is gone until you mouse over. The kit button fades half as much, so you can still find it."] = "淡出時套件欄位的透明程度：0% 表示完全消失，直到滑鼠移上去。套件按鈕只淡出一半，方便你找到它。"
         Loc["Look"] = "外觀"
+        Loc["Button shape"] = "按鈕形狀"
+        Loc["The kit's buttons: round, or soft squares like Shuklock's Unit Frames. The kit's own button stays round."] = "套件的按鈕：圓形，或像 Shuklock's Unit Frames 那樣的圓角方形。套件自己的按鈕保持圓形。"
+        Loc["Round"] = "圓形"
+        Loc["Soft square"] = "圓角方形"
         Loc["Size"] = "大小"
         Loc["Whole kit"] = "整個套件"
         Loc["The whole kit: the center icon, the buttons round it and the space between them."] = "整個套件：中心圖示、周圍的按鈕以及它們之間的間距。"
@@ -866,6 +878,7 @@ C.BASE_DEFAULTS = {
     kitSize = 1,
     buttonSize = 1, -- the slots' buttons, in their places (1: as made)
     spread = 1,     -- the slots' distance from the center icon (1: as made)
+    shape = "round", -- (cfg.softSquare) the buttons: "round" or "soft" (a soft square)
     shown = true,          -- false: the whole kit is hidden (settings or the shared minimap menu)
     locked = false,
     edgeTuck = true,       -- false: on a screen edge on its own the kit stays fully out (Kit Dock v27)
@@ -971,6 +984,9 @@ C.BASE_CHAR = {
 --                 in a fight): no "Hide in combat" setting for it
 --   kitSize, slotSize  (60, 37)
 --   roundKit      the kit button is a round icon with a ring
+--   softSquare    (v47) the kit ships the soft square art (soft_mask, soft_glow,
+--                 soft_slot_32..256, soft_prof_32..128): its settings offer
+--                 round or soft square buttons (see "Button shape")
 --   kitRing, kitIconInset  art name for that ring ("kit_ring": kit_ring_32..256,
 --                 covering the whole button) and how far in the icon sits
 --   AfterBuild(kit)  once the kit and its slots exist (add extra buttons)
@@ -1255,9 +1271,14 @@ end
 -- Glows
 ---------------------------------------------------------------------------
 
+-- Each round piece of button art, and the soft square one the same size.
+local SOFT_ART = {
+    circle_mask = "soft_mask", glow_ring = "soft_glow", ring_slot_ = "soft_slot_", ring_prof_ = "soft_prof_",
+}
+
 function Kit:AddGlow(frame, texture, sizeMul)
     local g = frame:CreateTexture(nil, "OVERLAY", nil, 7)
-    g:SetTexture(self.media .. texture)
+    g:SetTexture(self.media .. (frame.kcSoft and SOFT_ART[texture] or texture))
     g:SetBlendMode("ADD")
     g:SetPoint("CENTER")
     g:SetSize(frame:GetWidth() * sizeMul, frame:GetHeight() * sizeMul)
@@ -1345,12 +1366,67 @@ function Kit:MakeItemButton(name, parent, secure)
     return b
 end
 
+-- Button shape (v47): round in the gold ring, or a soft square in the same
+-- rim. Only with cfg.softSquare, and only the buttons: the kit's own button
+-- stays round. The two sets of art are the same size and sit in the same
+-- places, so changing shape only swaps textures (nothing secure: fine in
+-- combat), trims the border off the icons' corners, and gives a ring of
+-- buttons the room its corners need (SoftSpread).
+function Kit:IsSoft()
+    return self.cfg.softSquare and self.db and self.db.shape == "soft" and true or false
+end
+
+-- A piece of button art's path, in the kit's button shape.
+function Kit:ShapeArt(name)
+    return self.media .. (self:IsSoft() and SOFT_ART[name] or name)
+end
+
+-- One button's shape: its masks, light, glow, sweep and icon. soft: nil for
+-- the setting as it is. again: even if it's in that shape already (a part
+-- was added since). The rim itself is RingArt / SmallRingArt.
+local TRIM = 0.07
+function Kit:PaintShape(b, soft, again)
+    if soft == nil then soft = self:IsSoft() end
+    if (b.kcSoft or false) == soft and not again then return end
+    local function Art(name) return self.media .. (soft and SOFT_ART[name] or name) end
+    local MASK, GLOW = Art("circle_mask"), Art("glow_ring")
+    local rp = b.roundParts
+    for _, m in ipairs({ rp and rp.mask or false, rp and rp.slotMask or false, b.roundMask or false }) do
+        if m then m:SetTexture(MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE") end
+    end
+    for _, t in ipairs({ rp and rp.hl or false, b.roundHl or false, b.glow or false, b.sel or false,
+            b.kcEdit and b.kcEdit.hl or false, b.kcQkb and b.kcQkb.hl or false }) do
+        if t then t:SetTexture(GLOW) end
+    end
+    if b.cooldown then
+        Try(b.cooldown.SetSwipeTexture, b.cooldown, MASK)
+        Try(b.cooldown.SetUseCircularEdge, b.cooldown, not soft)
+    end
+    -- The icon: its own border trimmed off (round, the mask hides that),
+    -- and on a small button out to the rim, corners and all.
+    if (b.kcSoft or false) ~= soft then
+        if soft then
+            b.kcCoord = { b.icon:GetTexCoord() }
+            b.icon:SetTexCoord(TRIM, 1 - TRIM, TRIM, 1 - TRIM)
+        elseif b.kcCoord and #b.kcCoord > 0 then
+            b.icon:SetTexCoord(unpack(b.kcCoord))
+        end
+    end
+    if b.isSmall then
+        local inset = soft and 2 or 3
+        b.icon:ClearAllPoints()
+        b.icon:SetPoint("TOPLEFT", inset, -inset)
+        b.icon:SetPoint("BOTTOMRIGHT", -inset, inset)
+    end
+    b.kcSoft = soft
+end
+
 function Kit:RingArt(b)
-    return self.media .. "ring_slot_" .. ArtSize(ScreenPx(b, b:GetWidth() + 2), ART_SIZES)
+    return self:ShapeArt("ring_slot_") .. ArtSize(ScreenPx(b, b:GetWidth() + 2), ART_SIZES)
 end
 
 function Kit:SmallRingArt(b)
-    return self.media .. "ring_prof_" .. ArtSize(ScreenPx(b, b:GetWidth()), PROF_RING_SIZES)
+    return self:ShapeArt("ring_prof_") .. ArtSize(ScreenPx(b, b:GetWidth()), PROF_RING_SIZES)
 end
 
 -- Key binding labels, shortened the way the default action bars show them.
@@ -1376,8 +1452,8 @@ function Kit:UpdateHotkeys()
     end
 end
 
--- The round look (gold ring) for a full-size slot. Slots are always round
--- (the square option went in v14); calling it again refreshes the ring art
+-- The look (gold ring) for a full-size slot, in the kit's button shape
+-- (v47: round or soft square; the hard square went in v14); calling it again refreshes the ring art
 -- for the slot's size on screen. (A second argument, from older kits, is
 -- ignored.)
 function Kit:ApplyShape(b)
@@ -1385,6 +1461,7 @@ function Kit:ApplyShape(b)
     local MASK = self.media .. "circle_mask"
     if b.roundParts then
         b.roundParts.ring:SetTexture(self:RingArt(b), nil, nil, "LINEAR")
+        self:PaintShape(b)
         return
     end
     b.isRound = true
@@ -1430,9 +1507,10 @@ function Kit:ApplyShape(b)
         Try(b.cooldown.SetSwipeTexture, b.cooldown, MASK)
         Try(b.cooldown.SetUseCircularEdge, b.cooldown, true)
     end
+    self:PaintShape(b)
 end
 
--- The small round look (22 across, gold ring), for small slots and the
+-- The small look (22 across, gold ring, round or a soft square), for small slots and the
 -- buttons on a slot's corner. From v31 it can be called again on a slot
 -- that has been full size since (SetSlotSmall): its small parts are made
 -- the first time and shown again after that, and where its icon sat as a
@@ -1481,6 +1559,7 @@ function Kit:MakeSmallRound(b)
     b.roundHl:Show()
     if b.hotkey then b.hotkey:Hide() end
     if b.count then b.count:Hide() end
+    self:PaintShape(b)
 end
 
 -- A slot made small or full size after it was made (v31: it moved to a zone
@@ -1493,6 +1572,7 @@ function Kit:SetSlotSmall(btn, small)
     small = small and true or false
     if (btn.isSmall and true or false) == small or InCombatLockdown() then return false end
     local rp = btn.roundParts
+    self:PaintShape(btn, false) -- (as made, while its parts change; its shape again below)
     if small then
         if rp then
             rp.ring:Hide()
@@ -1552,6 +1632,7 @@ function Kit:SetSlotSmall(btn, small)
         local hw = w * (small and 1.7 or 1.6)
         btn.kcEdit.hl:SetSize(hw, hw)
     end
+    self:PaintShape(btn)
     return true
 end
 
@@ -1559,7 +1640,12 @@ function Kit:ApplyShapes()
     for _, btn in pairs(self.slots) do
         self:ApplyShape(btn)
         if btn.ring then btn.ring:SetTexture(self:SmallRingArt(btn), nil, nil, "LINEAR") end
-        if btn.sub then btn.sub.ring:SetTexture(self:SmallRingArt(btn.sub), nil, nil, "LINEAR") end
+        self:PaintShape(btn)
+        if btn.sub then
+            btn.sub.ring:SetTexture(self:SmallRingArt(btn.sub), nil, nil, "LINEAR")
+            self:PaintShape(btn.sub)
+        end
+        if btn.twin then self:ApplyShape(btn.twin) end -- (its copy in the reminder panel)
     end
     for _, fly in pairs(self.flyouts) do
         for _, b in ipairs(fly.buttons) do self:ApplyShape(b) end
@@ -2452,6 +2538,7 @@ function Kit:AddSub(btn, sub)
     Try(sb.cooldown.SetDrawEdge, sb.cooldown, false)
     sb:SetPoint("CENTER", btn, "CENTER", SUB_CORNER[1], SUB_CORNER[2])
     self:AddGlow(sb, "glow_ring", 1.7)
+    self:PaintShape(sb, nil, true) -- (for the cooldown, added since)
     sb.def, sb.parentBtn = sub, btn
     self:HoverTip(sb, function(b)
         self:TipOwner(b)
@@ -3634,6 +3721,44 @@ function Kit:RingGeo(ring, n, loop)
     return sign * step, ring.radius, mid, round
 end
 
+-- How far out the slots sit: the Spread setting, and for soft squares the
+-- room their corners need.
+function Kit:Spread()
+    return (self.db and self.db.spread or 1) * (self.softSpread or 1)
+end
+
+-- Round buttons can touch side by side at any angle round a ring; squares
+-- would meet at the corners first. The least the whole layout has to spread
+-- for no two in the rings to overlap (1: a few buttons have room already).
+-- base: their spots, before spreading.
+local SOFT_CORNER = 0.23 -- (a soft corner's radius, of the button's width)
+function Kit:SoftSpread(base)
+    if not self:IsSoft() then return 1 end
+    local list = {}
+    for btn, p in pairs(base) do
+        if not btn.hidden and not btn.kcBar then
+            list[#list + 1] = { p[1], p[2], (btn.isSmall and 22 or self.BTN) * (self.db.buttonSize or 1) }
+        end
+    end
+    local need = 1
+    for i = 1, #list do
+        for j = i + 1, #list do
+            local a, b = list[i], list[j]
+            local dx, dy = math.abs(a[1] - b[1]), math.abs(a[2] - b[2])
+            local ra, rb = a[3] * SOFT_CORNER, b[3] * SOFT_CORNER
+            local flat = (a[3] + b[3]) / 2 - ra - rb -- (the straight part of their sides)
+            local k = need
+            while k < 1.6 do
+                local x, y = math.max(0, dx * k - flat), math.max(0, dy * k - flat)
+                if x * x + y * y >= (ra + rb + 1) ^ 2 then break end
+                k = k + 0.01
+            end
+            need = k
+        end
+    end
+    return need
+end
+
 -- Every slot's home spot: its place in a ring (cfg.ring) or its pos, turned
 -- the way the layout faces. True if any moved.
 function Kit:LayoutHomes()
@@ -3645,7 +3770,8 @@ function Kit:LayoutHomes()
         for i, ring in ipairs(rings) do self:LayoutOneRing(ring, base, i) end
     end
     local moved = false
-    local sp = self.db.spread or 1 -- (Distance from center)
+    self.softSpread = self:SoftSpread(base)
+    local sp = self:Spread() -- (Distance from center)
     for _, btn in pairs(self.slots) do
         local b = base[btn] or btn.slot.pos
         local x, y = self:Face(b[1] * sp, b[2] * sp)
@@ -3663,7 +3789,7 @@ end
 function Kit:FaceDivider()
     local dv, d = self.divider, self.cfg.divider
     if not dv or dv.edged then return end
-    local sp = self.db.spread or 1
+    local sp = self:Spread()
     local x, y = self:Face(0, d.y * sp)
     local w = (d.width or 200) * sp
     local side = self:Sideways()
@@ -3772,13 +3898,14 @@ function Kit:PlaceKitSlots()
         return (a.order or 0) < (b.order or 0)
     end)
     local BTN, PER_RING = self.BTN, 4
+    local gap = self:IsSoft() and 10 or 4 -- (soft squares: room for their corners)
     local half = self:KitHalfUnits() + (rimOut and 12 or 0)
-    local r1 = math.max(half + (BTN / 2 + 4), (BTN + 4) * (PER_RING - 1) / math.rad(span or 115))
+    local r1 = math.max(half + (BTN / 2 + gap), (BTN + gap) * (PER_RING - 1) / math.rad(span or 115))
     local i = 0
     for ring = 1, math.ceil(#shown / PER_RING) do
         local n = math.min(PER_RING, #shown - (ring - 1) * PER_RING)
-        local r = r1 + (ring - 1) * (BTN + 6)
-        local step = math.deg((BTN + 4) / r)
+        local r = r1 + (ring - 1) * (BTN + gap + 2)
+        local step = math.deg((BTN + gap) / r)
         for j = 1, n do
             i = i + 1
             local a = math.rad(angle + (j - (n + 1) / 2) * step)
@@ -3803,7 +3930,7 @@ function Kit:Reach()
     for _, slot in ipairs(self.cfg.slots) do
         local btn = self.slots[slot.key]
         if not (btn and (btn.hidden or btn.kcBar)) then -- (a slot that isn't there, or is on a bar, doesn't need room)
-        local sp = self.db.spread or 1
+        local sp = self:Spread()
         local x, y = self:Face(slot.pos[1] * sp, slot.pos[2] * sp)
         local h = slot.small and 15 or half
         local extra = slot.sub and 8 or 0
@@ -5164,6 +5291,12 @@ function Kit:SettingsList(S)
     Orb()
     S.Slider(db, "spread", Loc["Spread"], Loc["How far the buttons sit from the center icon: lower brings them in close, higher spreads them out."],
         1, 0.8, 1.5, 0.05, pct, function() self:Refresh(false) self:ApplyPosition() end)
+    if cfg.softSquare then
+        S.Dropdown(db, "shape", Loc["Button shape"],
+            Loc["The kit's buttons: round, or soft squares like Shuklock's Unit Frames. The kit's own button stays round."],
+            "round", { { "round", Loc["Round"] }, { "soft", Loc["Soft square"] } },
+            function() self:ApplyShapes() self:Refresh(false) self:ApplyPosition() end)
+    end
     S.Subheader(Loc["Layout"])
     Orb()
     S.Dropdown(db, "facing", Loc["Buttons open toward"],
@@ -6850,7 +6983,7 @@ function Kit:LayoutPoint(mx, my)
     if self.edgeSide or self.compactAngle or self.parked or self:OnMinimap() then return nil end
     local kx, ky = self:KitCentreUI()
     if not kx then return nil end
-    local k = (self.db.scale or 1) * (self.db.spread or 1)
+    local k = (self.db.scale or 1) * self:Spread()
     return UNFACE[self:Facing()]((mx - kx) / k, (my - ky) / k)
 end
 
@@ -6913,7 +7046,7 @@ function Kit:ZoneBands()
         if ring then rings[#rings + 1] = { key = z.key, r = ring.radius } end
     end
     table.sort(rings, function(a, b) return a.r < b.r end)
-    local sp = (self.db and self.db.spread) or 1
+    local sp = self:Spread()
     local icon = (self.KIT or 60) / 2 * ((self.db and self.db.kitSize) or 1) / sp + 2
     local BTN = self.BTN or 37
     local bands = {}
@@ -6982,7 +7115,7 @@ function Kit:PaintZones()
     if not zones then return end
     local on = self.editing and not (self.edgeSide or self.compactAngle or self.parked or self:OnMinimap())
     local lists = self:Zones()
-    local sp = self.db.spread or 1
+    local sp = self:Spread()
     local BTN = self.BTN
     local bands = self:ZoneBands()
     local nRings = 0
@@ -7850,7 +7983,7 @@ function Kit:EditCover(btn)
         ov:SetAllPoints(btn)
         ov:Hide()
         local hl = ov:CreateTexture(nil, "OVERLAY", nil, 7)
-        hl:SetTexture(self.media .. "glow_ring")
+        hl:SetTexture(self:ShapeArt("glow_ring"))
         hl:SetBlendMode("ADD")
         hl:SetPoint("CENTER")
         hl:SetVertexColor(1, 0.82, 0.3)
@@ -7972,6 +8105,7 @@ local function EditGhost(kit)
             mask:SetTexture(kit.media .. "circle_mask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
             mask:SetAllPoints(g.icon)
             g.icon:AddMaskTexture(mask)
+            g.mask = mask
         end
         g.ring = g:CreateTexture(nil, "OVERLAY")
         g.ring:SetTexture(kit.media .. "glow_ring")
@@ -7985,6 +8119,15 @@ local function EditGhost(kit)
         g.label:SetShadowOffset(1, -1)
         g:Hide()
         C.editGhost = g
+    end
+    -- (one for every kit: in this one's button shape)
+    local art = kit:ShapeArt("glow_ring")
+    if g.art ~= art then
+        g.art = art
+        g.ring:SetTexture(art)
+        if g.mask then g.mask:SetTexture(kit:ShapeArt("circle_mask"), "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE") end
+        local t = kit:IsSoft() and TRIM or 0
+        g.icon:SetTexCoord(t, 1 - t, t, 1 - t)
     end
     return g
 end
@@ -8015,6 +8158,7 @@ local function EditMark(kit, btn)
         C.editMark = m
     end
     if not btn then m:Hide() return end
+    m.tex:SetTexture(kit:ShapeArt("glow_ring"))
     -- (anchored to the button, not a child of it: the button is faint while it's dragged)
     m:SetFrameLevel(btn:GetFrameLevel() + 2)
     m:ClearAllPoints()
@@ -10398,7 +10542,7 @@ function Kit:QkbCover(frame, command, mul)
         ov:EnableMouseWheel(true)
         ov:Hide()
         local hl = ov:CreateTexture(nil, "OVERLAY", nil, 7)
-        hl:SetTexture(self.media .. "glow_ring")
+        hl:SetTexture(self.media .. (frame.kcSoft and SOFT_ART.glow_ring or "glow_ring"))
         hl:SetBlendMode("ADD")
         hl:SetPoint("CENTER")
         hl:SetVertexColor(QKB_COLOR[1], QKB_COLOR[2], QKB_COLOR[3])
