@@ -166,7 +166,7 @@ local VERSION = 47
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
 -- each change while VERSION stays put; back to 0 with a new VERSION.
-local BUILD = 6
+local BUILD = 7
 local C = _G.KitCore
 if C and ((C.version or 0) > VERSION or ((C.version or 0) == VERSION and (C.build or 0) >= BUILD)) then
     ns.Core = C
@@ -7689,8 +7689,24 @@ end
 -- in Kit Dock's, so a kit that learns this in a later update, or another
 -- class's kit, stays quiet too; "new" on a kit installed with it already,
 -- which only keeps that kit from saying it.
+-- Warlock Kit is the exception (Doug, 2026-12-28): it says it once itself,
+-- whatever the other kits have said or wherever they are, and then counts for
+-- all of them. Its own mark is db.minimapTold, set from the start on a new
+-- install, and without a word if it's on the minimap already.
 function C.MinimapNote()
     local dock, said, by, ready
+    for _, kit in ipairs(C.kits or {}) do
+        if kit.key == "wk" and kit:CanMinimap() and not kit.db.minimapTold then
+            kit.db.minimapTold = true
+            if not kit:OnMinimap() then
+                for _, o in ipairs(C.kits) do o.db.minimapSaid = true end
+                dock = kit.Dock and kit.Dock.DB and kit.Dock.DB()
+                if dock then dock.minimapSaid = true end
+                kit:Print(Loc["You can now drag the kit button onto your minimap to keep it there as a small icon. Drag it off to put it back."], true)
+                return
+            end
+        end
+    end
     for _, kit in ipairs(C.kits or {}) do
         local db = kit.db
         dock = dock or (kit.Dock and kit.Dock.DB and kit.Dock.DB()) or nil
@@ -10464,7 +10480,7 @@ function Kit:OnEvent(event, ...)
         local db = _G[cfg.db] or {}
         local cdb = _G[cfg.charDb] or {}
         -- (v47) New here, with the minimap from the start: nothing to announce.
-        if not _G[cfg.db] and (cfg.onMinimap or cfg.SetNoButton) then db.minimapSaid = "new" end
+        if not _G[cfg.db] and (cfg.onMinimap or cfg.SetNoButton) then db.minimapSaid, db.minimapTold = "new", true end
         _G[cfg.db], _G[cfg.charDb] = db, cdb
         if cfg.defaults then U.ApplyDefaults(db, cfg.defaults) end
         U.ApplyDefaults(db, C.BASE_DEFAULTS)
