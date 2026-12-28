@@ -147,13 +147,26 @@ local addonName, ns = ...
 -- worked after a reload and then never again. Now the count is checked
 -- against where the pointer really is before it keeps the kit open. See
 -- Kit:HealHover.
+--
+-- From v47 a kit with cfg.onMinimap can sit on the minimap as an icon: drag
+-- its button there and it snaps onto the ring, pull it off and it's back on
+-- the screen. It opens into a tray by the icon, and buttons drag out of the
+-- tray onto bars. See "On the minimap".
+--
+-- Also from v47, a kit with cfg.softSquare (and the art for it) has a Button
+-- shape choice: round, or a soft square (Shuklock's Unit Frames' shape) in
+-- the same gold rim. See "Button shape".
+--
+-- And a kit that can do without its kit button (cfg.noButton) switches by
+-- dragging too, with cfg.SetNoButton: its button dropped on the minimap
+-- becomes the icon, the icon pulled off is the button again.
 
-local VERSION = 46
+local VERSION = 47
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
 -- each change while VERSION stays put; back to 0 with a new VERSION.
-local BUILD = 0
+local BUILD = 2
 local C = _G.KitCore
 if C and ((C.version or 0) > VERSION or ((C.version or 0) == VERSION and (C.build or 0) >= BUILD)) then
     ns.Core = C
@@ -258,6 +271,10 @@ do
         Loc["How faded"] = "淡出程度"
         Loc["How see-through the kit's slots get when it fades: 0% is gone until you mouse over. The kit button fades half as much, so you can still find it."] = "淡出时套件栏位的透明程度：0% 表示完全消失，直到鼠标移上去。套件按钮只淡出一半，方便你找到它。"
         Loc["Look"] = "外观"
+        Loc["Button shape"] = "按钮形状"
+        Loc["The kit's buttons: round, or soft squares like Shuklock's Unit Frames. The kit's own button stays round."] = "套件的按钮：圆形，或像 Shuklock's Unit Frames 那样的圆角方形。套件自己的按钮保持圆形。"
+        Loc["Round"] = "圆形"
+        Loc["Soft square"] = "圆角方形"
         Loc["Size"] = "大小"
         Loc["Whole kit"] = "整个套件"
         Loc["The whole kit: the center icon, the buttons round it and the space between them."] = "整个套件：中心图标、周围的按钮以及它们之间的间距。"
@@ -399,6 +416,23 @@ do
         Loc["Press Escape to unbind."] = "按 Esc 解除绑定。"
         Loc["Not bound"] = "未绑定"
         Loc["Press a key to bind."] = "按下一个键进行绑定。"
+        Loc["Drag: round the minimap, or off it to have the kit on your screen"] = "拖动：沿小地图移动，拖离小地图则把套件放回屏幕上"
+        Loc["Drag it onto the minimap for just an icon"] = "拖到小地图上，只显示一个图标"
+        Loc["Shift-right-click: back in the tray"] = "Shift+右键点击：放回托盘"
+        Loc["Drag it out to keep it on your screen"] = "拖出来，让它一直显示在屏幕上"
+        Loc["Drag a button out to keep it on your screen"] = "把按钮拖出来，让它一直显示在屏幕上"
+        Loc["In the tray"] = "在托盘中"
+        Loc["Drop it on the tray to put it back."] = "放到托盘上即可放回。"
+        Loc["Drag a button out of the tray to keep it on your screen, drop another beside it to make a bar, or drop one on the tray to put it back. Drag a bar's box to move it."] = "把按钮拖出托盘，让它一直显示在屏幕上；把另一个放在它旁边即可组成按钮条；放到托盘上即可放回。拖动按钮条的外框来移动它。"
+        Loc["Show as"] = "显示方式"
+        Loc["On your screen, or just an icon on the minimap: click it and the kit's buttons slide out, reminders show in the reminder panel, and any button can be dragged out to stay on your screen. You can also drag the kit's button onto the minimap, or off it."] = "显示在屏幕上，或只在小地图上显示一个图标：点击图标，套件的按钮就会滑出，提醒显示在提醒面板中，任何按钮都可以拖出来一直显示在屏幕上。你也可以把套件按钮拖到小地图上，或从上面拖下来。"
+        Loc["On the screen"] = "在屏幕上"
+        Loc["Minimap icon"] = "小地图图标"
+        Loc["As a minimap icon, all the kit's reminders show in this panel."] = "作为小地图图标时，套件的所有提醒都显示在这个面板中。"
+        Loc["%s: back in the tray."] = "%s：已放回托盘。"
+        Loc["Let go: minimap icon"] = "松开：小地图图标"
+        Loc["Drop it here for just an icon"] = "放在这里，只显示一个图标"
+        Loc["All your buttons are on your screen."] = "所有按钮都已在屏幕上。"
     elseif locale == "zhTW" then
         -- Traditional Chinese: made from the zhCN lines above by Warlock Kit's
         -- tools/make_zhtw.py. Change those (or its word list), not these.
@@ -482,6 +516,10 @@ do
         Loc["How faded"] = "淡出程度"
         Loc["How see-through the kit's slots get when it fades: 0% is gone until you mouse over. The kit button fades half as much, so you can still find it."] = "淡出時套件欄位的透明程度：0% 表示完全消失，直到滑鼠移上去。套件按鈕只淡出一半，方便你找到它。"
         Loc["Look"] = "外觀"
+        Loc["Button shape"] = "按鈕形狀"
+        Loc["The kit's buttons: round, or soft squares like Shuklock's Unit Frames. The kit's own button stays round."] = "套件的按鈕：圓形，或像 Shuklock's Unit Frames 那樣的圓角方形。套件自己的按鈕保持圓形。"
+        Loc["Round"] = "圓形"
+        Loc["Soft square"] = "圓角方形"
         Loc["Size"] = "大小"
         Loc["Whole kit"] = "整個套件"
         Loc["The whole kit: the center icon, the buttons round it and the space between them."] = "整個套件：中心圖示、周圍的按鈕以及它們之間的間距。"
@@ -623,6 +661,23 @@ do
         Loc["Press Escape to unbind."] = "按 Esc 解除綁定。"
         Loc["Not bound"] = "未綁定"
         Loc["Press a key to bind."] = "按下一個鍵進行綁定。"
+        Loc["Drag: round the minimap, or off it to have the kit on your screen"] = "拖曳：沿小地圖移動，拖離小地圖則把套件放回螢幕上"
+        Loc["Drag it onto the minimap for just an icon"] = "拖到小地圖上，只顯示一個圖示"
+        Loc["Shift-right-click: back in the tray"] = "Shift+右鍵點擊：放回托盤"
+        Loc["Drag it out to keep it on your screen"] = "拖出來，讓它一直顯示在螢幕上"
+        Loc["Drag a button out to keep it on your screen"] = "把按鈕拖出來，讓它一直顯示在螢幕上"
+        Loc["In the tray"] = "在托盤中"
+        Loc["Drop it on the tray to put it back."] = "放到托盤上即可放回。"
+        Loc["Drag a button out of the tray to keep it on your screen, drop another beside it to make a bar, or drop one on the tray to put it back. Drag a bar's box to move it."] = "把按鈕拖出托盤，讓它一直顯示在螢幕上；把另一個放在它旁邊即可組成按鈕條；放到托盤上即可放回。拖曳按鈕條的外框來移動它。"
+        Loc["Show as"] = "顯示方式"
+        Loc["On your screen, or just an icon on the minimap: click it and the kit's buttons slide out, reminders show in the reminder panel, and any button can be dragged out to stay on your screen. You can also drag the kit's button onto the minimap, or off it."] = "顯示在螢幕上，或只在小地圖上顯示一個圖示：點擊圖示，套件的按鈕就會滑出，提醒顯示在提醒面板中，任何按鈕都可以拖出來一直顯示在螢幕上。你也可以把套件按鈕拖到小地圖上，或從上面拖下來。"
+        Loc["On the screen"] = "在螢幕上"
+        Loc["Minimap icon"] = "小地圖圖示"
+        Loc["As a minimap icon, all the kit's reminders show in this panel."] = "作為小地圖圖示時，套件的所有提醒都顯示在這個面板中。"
+        Loc["%s: back in the tray."] = "%s：已放回托盤。"
+        Loc["Let go: minimap icon"] = "鬆開：小地圖圖示"
+        Loc["Drop it here for just an icon"] = "放在這裡，只顯示一個圖示"
+        Loc["All your buttons are on your screen."] = "所有按鈕都已在螢幕上。"
     end
 end
 
@@ -827,6 +882,7 @@ C.BASE_DEFAULTS = {
     kitSize = 1,
     buttonSize = 1, -- the slots' buttons, in their places (1: as made)
     spread = 1,     -- the slots' distance from the center icon (1: as made)
+    shape = "round", -- (cfg.softSquare) the buttons: "round" or "soft" (a soft square)
     shown = true,          -- false: the whole kit is hidden (settings or the shared minimap menu)
     locked = false,
     edgeTuck = true,       -- false: on a screen edge on its own the kit stays fully out (Kit Dock v27)
@@ -932,6 +988,9 @@ C.BASE_CHAR = {
 --                 in a fight): no "Hide in combat" setting for it
 --   kitSize, slotSize  (60, 37)
 --   roundKit      the kit button is a round icon with a ring
+--   softSquare    (v47) the kit ships the soft square art (soft_mask, soft_glow,
+--                 soft_slot_32..256, soft_prof_32..128): its settings offer
+--                 round or soft square buttons (see "Button shape")
 --   kitRing, kitIconInset  art name for that ring ("kit_ring": kit_ring_32..256,
 --                 covering the whole button) and how far in the icon sits
 --   AfterBuild(kit)  once the kit and its slots exist (add extra buttons)
@@ -971,6 +1030,10 @@ C.BASE_CHAR = {
 --                 that opens the window
 --   optionsOwn    (v45) a page of the kit's own in that window: see "A kit's
 --                 own page" by Kit:BuildOptions
+--   SetNoButton   (v47) fn(kit, on): store the answer noButton gives. With
+--                 it, the kit button dropped on the minimap turns into the
+--                 kit's minimap icon, and the icon pulled off the minimap is
+--                 the kit button again, where it's let go
 --   noButton      (v45) fn(kit) -> true while the kit has no kit button, just
 --                 its minimap icon: it never opens, isn't in the dock, and
 --                 only the slots on ownBars show (and reminders in the panel)
@@ -980,6 +1043,13 @@ C.BASE_CHAR = {
 --                 screen's middle); pop true: a slot shows only while its Pop
 --                 says so, and one ticked for the reminder panel goes there
 --                 instead; on(kit) false: the bar's off
+--   onMinimap     (v47) true: the kit button can be dropped on the minimap,
+--                 where it's an icon on its ring and the kit opens into a tray
+--                 (see "On the minimap"). Kit:OnMinimap() says it's there.
+--   TrayExtras(kit)  (v47) { frame, ... } small frames of the kit's own that go
+--                 before the tray's small buttons (only while they'd show)
+--   MinimapShiftClick(kit), minimapShiftHint  (v47) what a shift-click on the
+--                 icon does, and its tooltip line
 --   MinimapCount(kit) -> n: a number on the minimap icon while
 --                 there's no kit button (nil or 0: none)
 --   minimapPlain  (v45) round art with no rim of its own for the minimap icon,
@@ -1209,9 +1279,14 @@ end
 -- Glows
 ---------------------------------------------------------------------------
 
+-- Each round piece of button art, and the soft square one the same size.
+local SOFT_ART = {
+    circle_mask = "soft_mask", glow_ring = "soft_glow", ring_slot_ = "soft_slot_", ring_prof_ = "soft_prof_",
+}
+
 function Kit:AddGlow(frame, texture, sizeMul)
     local g = frame:CreateTexture(nil, "OVERLAY", nil, 7)
-    g:SetTexture(self.media .. texture)
+    g:SetTexture(self.media .. (frame.kcSoft and SOFT_ART[texture] or texture))
     g:SetBlendMode("ADD")
     g:SetPoint("CENTER")
     g:SetSize(frame:GetWidth() * sizeMul, frame:GetHeight() * sizeMul)
@@ -1299,12 +1374,67 @@ function Kit:MakeItemButton(name, parent, secure)
     return b
 end
 
+-- Button shape (v47): round in the gold ring, or a soft square in the same
+-- rim. Only with cfg.softSquare, and only the buttons: the kit's own button
+-- stays round. The two sets of art are the same size and sit in the same
+-- places, so changing shape only swaps textures (nothing secure: fine in
+-- combat), trims the border off the icons' corners, and gives a ring of
+-- buttons the room its corners need (SoftSpread).
+function Kit:IsSoft()
+    return self.cfg.softSquare and self.db and self.db.shape == "soft" and true or false
+end
+
+-- A piece of button art's path, in the kit's button shape.
+function Kit:ShapeArt(name)
+    return self.media .. (self:IsSoft() and SOFT_ART[name] or name)
+end
+
+-- One button's shape: its masks, light, glow, sweep and icon. soft: nil for
+-- the setting as it is. again: even if it's in that shape already (a part
+-- was added since). The rim itself is RingArt / SmallRingArt.
+local TRIM = 0.07
+function Kit:PaintShape(b, soft, again)
+    if soft == nil then soft = self:IsSoft() end
+    if (b.kcSoft or false) == soft and not again then return end
+    local function Art(name) return self.media .. (soft and SOFT_ART[name] or name) end
+    local MASK, GLOW = Art("circle_mask"), Art("glow_ring")
+    local rp = b.roundParts
+    for _, m in ipairs({ rp and rp.mask or false, rp and rp.slotMask or false, b.roundMask or false }) do
+        if m then m:SetTexture(MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE") end
+    end
+    for _, t in ipairs({ rp and rp.hl or false, b.roundHl or false, b.glow or false, b.sel or false,
+            b.kcEdit and b.kcEdit.hl or false, b.kcQkb and b.kcQkb.hl or false }) do
+        if t then t:SetTexture(GLOW) end
+    end
+    if b.cooldown then
+        Try(b.cooldown.SetSwipeTexture, b.cooldown, MASK)
+        Try(b.cooldown.SetUseCircularEdge, b.cooldown, not soft)
+    end
+    -- The icon: its own border trimmed off (round, the mask hides that),
+    -- and on a small button out to the rim, corners and all.
+    if (b.kcSoft or false) ~= soft then
+        if soft then
+            b.kcCoord = { b.icon:GetTexCoord() }
+            b.icon:SetTexCoord(TRIM, 1 - TRIM, TRIM, 1 - TRIM)
+        elseif b.kcCoord and #b.kcCoord > 0 then
+            b.icon:SetTexCoord(unpack(b.kcCoord))
+        end
+    end
+    if b.isSmall then
+        local inset = soft and 2 or 3
+        b.icon:ClearAllPoints()
+        b.icon:SetPoint("TOPLEFT", inset, -inset)
+        b.icon:SetPoint("BOTTOMRIGHT", -inset, inset)
+    end
+    b.kcSoft = soft
+end
+
 function Kit:RingArt(b)
-    return self.media .. "ring_slot_" .. ArtSize(ScreenPx(b, b:GetWidth() + 2), ART_SIZES)
+    return self:ShapeArt("ring_slot_") .. ArtSize(ScreenPx(b, b:GetWidth() + 2), ART_SIZES)
 end
 
 function Kit:SmallRingArt(b)
-    return self.media .. "ring_prof_" .. ArtSize(ScreenPx(b, b:GetWidth()), PROF_RING_SIZES)
+    return self:ShapeArt("ring_prof_") .. ArtSize(ScreenPx(b, b:GetWidth()), PROF_RING_SIZES)
 end
 
 -- Key binding labels, shortened the way the default action bars show them.
@@ -1330,8 +1460,8 @@ function Kit:UpdateHotkeys()
     end
 end
 
--- The round look (gold ring) for a full-size slot. Slots are always round
--- (the square option went in v14); calling it again refreshes the ring art
+-- The look (gold ring) for a full-size slot, in the kit's button shape
+-- (v47: round or soft square; the hard square went in v14); calling it again refreshes the ring art
 -- for the slot's size on screen. (A second argument, from older kits, is
 -- ignored.)
 function Kit:ApplyShape(b)
@@ -1339,6 +1469,7 @@ function Kit:ApplyShape(b)
     local MASK = self.media .. "circle_mask"
     if b.roundParts then
         b.roundParts.ring:SetTexture(self:RingArt(b), nil, nil, "LINEAR")
+        self:PaintShape(b)
         return
     end
     b.isRound = true
@@ -1384,9 +1515,10 @@ function Kit:ApplyShape(b)
         Try(b.cooldown.SetSwipeTexture, b.cooldown, MASK)
         Try(b.cooldown.SetUseCircularEdge, b.cooldown, true)
     end
+    self:PaintShape(b)
 end
 
--- The small round look (22 across, gold ring), for small slots and the
+-- The small look (22 across, gold ring, round or a soft square), for small slots and the
 -- buttons on a slot's corner. From v31 it can be called again on a slot
 -- that has been full size since (SetSlotSmall): its small parts are made
 -- the first time and shown again after that, and where its icon sat as a
@@ -1435,6 +1567,7 @@ function Kit:MakeSmallRound(b)
     b.roundHl:Show()
     if b.hotkey then b.hotkey:Hide() end
     if b.count then b.count:Hide() end
+    self:PaintShape(b)
 end
 
 -- A slot made small or full size after it was made (v31: it moved to a zone
@@ -1447,6 +1580,7 @@ function Kit:SetSlotSmall(btn, small)
     small = small and true or false
     if (btn.isSmall and true or false) == small or InCombatLockdown() then return false end
     local rp = btn.roundParts
+    self:PaintShape(btn, false) -- (as made, while its parts change; its shape again below)
     if small then
         if rp then
             rp.ring:Hide()
@@ -1506,6 +1640,7 @@ function Kit:SetSlotSmall(btn, small)
         local hw = w * (small and 1.7 or 1.6)
         btn.kcEdit.hl:SetSize(hw, hw)
     end
+    self:PaintShape(btn)
     return true
 end
 
@@ -1513,7 +1648,12 @@ function Kit:ApplyShapes()
     for _, btn in pairs(self.slots) do
         self:ApplyShape(btn)
         if btn.ring then btn.ring:SetTexture(self:SmallRingArt(btn), nil, nil, "LINEAR") end
-        if btn.sub then btn.sub.ring:SetTexture(self:SmallRingArt(btn.sub), nil, nil, "LINEAR") end
+        self:PaintShape(btn)
+        if btn.sub then
+            btn.sub.ring:SetTexture(self:SmallRingArt(btn.sub), nil, nil, "LINEAR")
+            self:PaintShape(btn.sub)
+        end
+        if btn.twin then self:ApplyShape(btn.twin) end -- (its copy in the reminder panel)
     end
     for _, fly in pairs(self.flyouts) do
         for _, b in ipairs(fly.buttons) do self:ApplyShape(b) end
@@ -1643,6 +1783,7 @@ local KIT_PRE = [[
     if button ~= "LeftButton" or down then return end
     if self:GetAttribute("state-kcincombat") ~= "yes" then return end
     if self:GetAttribute("kcready") ~= 1 then return end
+    if self:GetAttribute("kcshift") == 1 and IsShiftKeyDown() then return end
     local kit = self
 ]] .. TOGGLE_BODY
 
@@ -1750,7 +1891,7 @@ local GRIP_CLICK = [[
             end
         end
     end
-    if not drag and kit:GetAttribute("kcready") == 1 then
+    if not drag and kit:GetAttribute("kcready") == 1 and not (kit:GetAttribute("kcshift") == 1 and IsShiftKeyDown()) then
 ]] .. TOGGLE_BODY .. [[
     end
 ]]
@@ -1760,6 +1901,13 @@ local GRIP_CLICK = [[
 function Kit:EndKitDrag()
     if InCombatLockdown() then return end
     local b, D = self.kit, self.Dock
+    if self.iconDrag then self:EndIconDrag() return end
+    if self.miniWatch then
+        -- (v47) Let go over the minimap: onto its ring.
+        local near, angle = self:MinimapNear()
+        self:WatchMinimap(false)
+        if near then self:SnapToMinimap(angle) return end
+    end
     if D and D.dragging and D.dragging.key == self.key then
         D.DragStop(self.key)
         return
@@ -1904,6 +2052,8 @@ function Kit:BuildKit()
         end
         self:CloseFlyouts()
         GameTooltip:Hide()
+        if self:OnMinimap() then self:StartIconDrag() return end
+        if self:CanMinimap() then self:WatchMinimap(true) end
         if self.Dock then self.Dock.DragStart(self.key) else
             b.moving = true
             b:StartMoving()
@@ -1922,10 +2072,12 @@ function Kit:BuildKit()
         -- In combat the secure snippet (KIT_PRE) has already switched the
         -- slots, if it could; this only catches the kit up.
         if InCombatLockdown() then
+            if IsShiftKeyDown() and self:MinimapShift() then return end
             self:CombatToggled()
             return
         end
         if self.editing then return end -- (editing the layout: it stays open)
+        if IsShiftKeyDown() and self:MinimapShift() then return end
         self:SetOpen(not self.open)
     end)
     self:HoverTip(kit, function(b)
@@ -1933,7 +2085,12 @@ function Kit:BuildKit()
         GameTooltip:AddLine(self.name)
         if cfg.KitTooltip then cfg.KitTooltip(self) end
         GameTooltip:AddLine(Loc["Left-click: open / close"], 1, 1, 1)
-        if not self.db.locked then GameTooltip:AddLine(Loc["Drag: move"], 1, 1, 1) end
+        local mini = self:OnMinimap()
+        if mini and cfg.MinimapShiftClick and cfg.minimapShiftHint then GameTooltip:AddLine(cfg.minimapShiftHint, 1, 1, 1) end
+        if not self.db.locked then
+            GameTooltip:AddLine(mini and Loc["Drag: round the minimap, or off it to have the kit on your screen"] or Loc["Drag: move"], 1, 1, 1)
+            if self:CanMinimap() and not mini then GameTooltip:AddLine(Loc["Drag it onto the minimap for just an icon"], 1, 1, 1) end
+        end
         GameTooltip:AddLine(Loc["Right-click: menu   Shift-right-click: settings"], 1, 1, 1)
         GameTooltip:Show()
     end)
@@ -2208,6 +2365,14 @@ function Kit:CreateSlot(slot)
         end
         if slot.OnAttribute then slot.OnAttribute(self, b, name, value) end
     end)
+    -- (v47) On the minimap, a button drags out of the open tray onto the
+    -- screen. The game doesn't click a button that was dragged.
+    if self:CanBar(slot) and self.cfg.onMinimap then
+        btn:RegisterForDrag("LeftButton")
+        btn:SetScript("OnDragStart", function(b)
+            if self:OnMinimap() and self.open and not b.kcBar and not self.editing then C.StartEditDrag(self, b, true) end
+        end)
+    end
     if slot.OnDrop then
         btn:SetScript("OnReceiveDrag", function(b) slot.OnDrop(self, b) end)
     end
@@ -2232,6 +2397,11 @@ function Kit:SlotTooltip(btn)
     for _, h in ipairs(hints) do GameTooltip:AddLine(h, 0.3, 1, 0.4) end
     if btn.kcOwn then
         -- (v45: the kit's own bar, nothing to pin)
+    elseif self:OnMinimap() then
+        if self:CanBar(slot) then
+            GameTooltip:AddLine(btn.kcBar and Loc["Shift-right-click: back in the tray"]
+                or Loc["Drag it out to keep it on your screen"], 1, 0.82, 0)
+        end
     elseif btn.kcBar then
         GameTooltip:AddLine(Loc["On a bar: always shown"], 1, 0.82, 0)
     elseif not slot.noPin then
@@ -2376,6 +2546,7 @@ function Kit:AddSub(btn, sub)
     Try(sb.cooldown.SetDrawEdge, sb.cooldown, false)
     sb:SetPoint("CENTER", btn, "CENTER", SUB_CORNER[1], SUB_CORNER[2])
     self:AddGlow(sb, "glow_ring", 1.7)
+    self:PaintShape(sb, nil, true) -- (for the cooldown, added since)
     sb.def, sb.parentBtn = sub, btn
     self:HoverTip(sb, function(b)
         self:TipOwner(b)
@@ -2757,6 +2928,7 @@ function Kit:LayoutFlyout(btn)
     if zone then grid = zone.ring and FanDir(sx, sy) or self:FaceDir("down") end
     if self.compactAngle then grid = FanDir(sx, sy) end
     if self.edgeSide then grid = TOWARD_MIDDLE[self.edgeSide] end
+    if self:OnMinimap() and self.trayGeo then grid = self.trayGeo.down and "down" or "up" end
     if btn.kcBar and btn.barGrid then grid = btn.barGrid end -- (on a bar: away from the bar's line)
     -- Opened from the slot's reminder (Kit:OpenFlyoutAt): beside that
     -- instead, toward the middle of the screen. Gone (the reminder's done its
@@ -2968,7 +3140,7 @@ end
 
 function Kit:PaintSlot(btn)
     local slot = btn.slot
-    btn.pin:SetShown(self.cdb.pinned[slot.key] and not btn.kcBar and true or false)
+    btn.pin:SetShown(self.cdb.pinned[slot.key] and not btn.kcBar and not self:OnMinimap() and true or false)
     btn.note:SetText("")
     if btn.count then btn.count:SetText("") end
     if slot.Paint then slot.Paint(self, btn) end
@@ -3064,6 +3236,7 @@ function Kit:FadeAlpha()
 end
 
 function Kit:FadeIdle()
+    if self:OnMinimap() then return false end -- (an icon among the others: it doesn't fade)
     if self.qkbOpen or self.editing then return false end -- (binding keys, or editing the layout: everything at full)
     if self.openFaded then return true end
     return self.db.fadeIdle and not self.open and self.hovering == 0
@@ -3414,6 +3587,7 @@ C.FACINGS = { "up", "down", "left", "right" }
 -- The layout direction in use: the setting while floating; docked on the
 -- pin with other kits, always up, so the merged layout stays as it was.
 function Kit:Facing()
+    if self:OnMinimap() then return "up" end -- (the tray reads the same way whichever way it opens)
     local D = self.Dock
     if D and D.IsDocked and D.IsDocked(self.key) then return "up" end
     return FACE[self.db and self.db.facing] and self.db.facing or "up"
@@ -3555,6 +3729,44 @@ function Kit:RingGeo(ring, n, loop)
     return sign * step, ring.radius, mid, round
 end
 
+-- How far out the slots sit: the Spread setting, and for soft squares the
+-- room their corners need.
+function Kit:Spread()
+    return (self.db and self.db.spread or 1) * (self.softSpread or 1)
+end
+
+-- Round buttons can touch side by side at any angle round a ring; squares
+-- would meet at the corners first. The least the whole layout has to spread
+-- for no two in the rings to overlap (1: a few buttons have room already).
+-- base: their spots, before spreading.
+local SOFT_CORNER = 0.23 -- (a soft corner's radius, of the button's width)
+function Kit:SoftSpread(base)
+    if not self:IsSoft() then return 1 end
+    local list = {}
+    for btn, p in pairs(base) do
+        if not btn.hidden and not btn.kcBar then
+            list[#list + 1] = { p[1], p[2], (btn.isSmall and 22 or self.BTN) * (self.db.buttonSize or 1) }
+        end
+    end
+    local need = 1
+    for i = 1, #list do
+        for j = i + 1, #list do
+            local a, b = list[i], list[j]
+            local dx, dy = math.abs(a[1] - b[1]), math.abs(a[2] - b[2])
+            local ra, rb = a[3] * SOFT_CORNER, b[3] * SOFT_CORNER
+            local flat = (a[3] + b[3]) / 2 - ra - rb -- (the straight part of their sides)
+            local k = need
+            while k < 1.6 do
+                local x, y = math.max(0, dx * k - flat), math.max(0, dy * k - flat)
+                if x * x + y * y >= (ra + rb + 1) ^ 2 then break end
+                k = k + 0.01
+            end
+            need = k
+        end
+    end
+    return need
+end
+
 -- Every slot's home spot: its place in a ring (cfg.ring) or its pos, turned
 -- the way the layout faces. True if any moved.
 function Kit:LayoutHomes()
@@ -3566,7 +3778,8 @@ function Kit:LayoutHomes()
         for i, ring in ipairs(rings) do self:LayoutOneRing(ring, base, i) end
     end
     local moved = false
-    local sp = self.db.spread or 1 -- (Distance from center)
+    self.softSpread = self:SoftSpread(base)
+    local sp = self:Spread() -- (Distance from center)
     for _, btn in pairs(self.slots) do
         local b = base[btn] or btn.slot.pos
         local x, y = self:Face(b[1] * sp, b[2] * sp)
@@ -3584,7 +3797,7 @@ end
 function Kit:FaceDivider()
     local dv, d = self.divider, self.cfg.divider
     if not dv or dv.edged then return end
-    local sp = self.db.spread or 1
+    local sp = self:Spread()
     local x, y = self:Face(0, d.y * sp)
     local w = (d.width or 200) * sp
     local side = self:Sideways()
@@ -3610,6 +3823,7 @@ end
 
 function Kit:PlaceKitSlots()
     local ringMoved = self:LayoutHomes()
+    if self:OnMinimap() then return self:PlaceTray() end
     -- In a Kit Dock box and closed: what shows (reminders, pinned slots)
     -- goes in one row along the box with the other boxed kits' (Kit Dock
     -- places them), in the order the edge layout would put them.
@@ -3692,13 +3906,14 @@ function Kit:PlaceKitSlots()
         return (a.order or 0) < (b.order or 0)
     end)
     local BTN, PER_RING = self.BTN, 4
+    local gap = self:IsSoft() and 10 or 4 -- (soft squares: room for their corners)
     local half = self:KitHalfUnits() + (rimOut and 12 or 0)
-    local r1 = math.max(half + (BTN / 2 + 4), (BTN + 4) * (PER_RING - 1) / math.rad(span or 115))
+    local r1 = math.max(half + (BTN / 2 + gap), (BTN + gap) * (PER_RING - 1) / math.rad(span or 115))
     local i = 0
     for ring = 1, math.ceil(#shown / PER_RING) do
         local n = math.min(PER_RING, #shown - (ring - 1) * PER_RING)
-        local r = r1 + (ring - 1) * (BTN + 6)
-        local step = math.deg((BTN + 4) / r)
+        local r = r1 + (ring - 1) * (BTN + gap + 2)
+        local step = math.deg((BTN + gap) / r)
         for j = 1, n do
             i = i + 1
             local a = math.rad(angle + (j - (n + 1) / 2) * step)
@@ -3712,13 +3927,18 @@ end
 -- that far from the screen edges so everything fits.
 function Kit:Reach()
     local s = self.db.scale
+    if self:OnMinimap() then -- (the tray, out from the icon)
+        local g, half = self.trayGeo, self:KitHalfUnits()
+        if not (g and self.open) then return half * s, half * s, half * s, half * s end
+        return math.max(half, -g.x0) * s, math.max(half, g.x1) * s, math.max(half, g.y1) * s, math.max(half, -g.y0) * s
+    end
     local half = self.BTN / 2 + 4
     local ks = (self.kit:GetWidth() / 2) * s * (self.db.kitSize or 1) + 4
     local l, r, t, b = ks, ks, ks, ks
     for _, slot in ipairs(self.cfg.slots) do
         local btn = self.slots[slot.key]
         if not (btn and (btn.hidden or btn.kcBar)) then -- (a slot that isn't there, or is on a bar, doesn't need room)
-        local sp = self.db.spread or 1
+        local sp = self:Spread()
         local x, y = self:Face(slot.pos[1] * sp, slot.pos[2] * sp)
         local h = slot.small and 15 or half
         local extra = slot.sub and 8 or 0
@@ -3774,6 +3994,14 @@ function Kit:SlotVisible(slot, btn)
     -- (on a bar: always out, there, even while another kit is open from the
     -- same box or pin: it's away from the kit, so it's in nobody's way)
     local bar = btn.kcBar and true or false
+    if self:OnMinimap() then
+        -- (v47) On the minimap: in the tray while it's open, or on a bar, or
+        -- as a reminder in the panel. Nothing sits by the icon, so a pinned
+        -- slot is one on a bar (see TogglePin).
+        local there = available and not btn.hidden
+        return there and (bar or (self.open and self:InTray(slot))) and true or false, available, pop,
+            available and pop and not bar and self:PanelAssigned(slot) and true or false
+    end
     if self:NoButton() then
         -- (v45) No kit button: only what's on the kit's own bars, and reminders in the panel.
         local own = btn.kcOwn
@@ -3812,7 +4040,7 @@ end
 -- Can the kit be dragged in combat? The same kits as open there, while it
 -- isn't pinned in place.
 function Kit:CanSecureMove()
-    if self.parked or self:InBox() then return false end -- (in a box: it opens there, but stays in it)
+    if self.parked or self:InBox() or self:OnMinimap() then return false end -- (in a box, or on the minimap: it opens there, but stays in it)
     return not self.noSecureMove and not self.db.locked and (self:CanSecureToggle() or self:OnProtectedPin()) and true or false
 end
 
@@ -3927,6 +4155,7 @@ function Kit:PushMoveInfo()
     if InCombatLockdown() then return end
     local kit = self.kit
     kit:SetAttribute("kcmovable", self:CanSecureMove() and 1 or 0)
+    kit:SetAttribute("kcshift", (self:OnMinimap() and self.cfg.MinimapShiftClick) and 1 or 0)
     local hs = self.holder:GetEffectiveScale()
     kit:SetAttribute("kcks", hs > 0 and kit:GetEffectiveScale() / hs or 1)
     kit:SetAttribute("kcmovestep", nil)
@@ -4036,6 +4265,11 @@ local MOVE_FAIL = {
 }
 
 function Kit:GripClicked(mouse, down)
+    if mouse == "LeftButton" and not down and IsShiftKeyDown() and self:MinimapShift() then
+        self:StopGhost()
+        self.combatPress = nil
+        return
+    end
     if mouse == "RightButton" then
         if IsShiftKeyDown() then self:OpenSettings() else self:OpenMenu() end
         return
@@ -4100,6 +4334,10 @@ function Kit:FinishCombatMove()
         kit:ClearAllPoints()
         kit:SetPoint("CENTER", UIParent, "BOTTOMLEFT", drop[1] / k, drop[2] / k)
     end
+    if self:CanMinimap() then -- (v47: dropped on the minimap in the fight, it goes on now)
+        local near, angle = self:MinimapNear(drop[1], drop[2])
+        if near then self:SnapToMinimap(angle) return end
+    end
     local D = self.Dock
     if D and D.DragStart and D.DragStop and D.kits and D.kits[self.key] then
         local function Still() end
@@ -4136,6 +4374,7 @@ function Kit:StoreSnap(open, t)
             local b = self.slots[key]
             if b and t.vis[b] and not b.kcBar then snap.rowOut = true end
         end
+        if self:OnMinimap() and not snap.div then snap.rowOut = false end
     end
     self.snap[open and true or false] = snap
 end
@@ -4258,7 +4497,7 @@ function Kit:Refresh(animate)
             -- (v45: without the kit button there's nothing to slide into)
             if btn.hidden or btn.kcBar or Fighting() or self:NoButton() then btn:Hide() else PlayClose(self, btn, i, total) end -- (see Fighting)
         end
-        btn.wouldShow = available and not btn.hidden and not btn.kcBar and (cdb.pinned[slot.key] or (pop and not panel)) and true or false
+        btn.wouldShow = not self:OnMinimap() and available and not btn.hidden and not btn.kcBar and (cdb.pinned[slot.key] or (pop and not panel)) and true or false
     end
 
     -- The divider shows while the kit is open and its row below is out.
@@ -4270,9 +4509,11 @@ function Kit:Refresh(animate)
                 local b = self.slots[key]
                 if b and b:IsShown() and not b.closing and not b.kcBar then rowOut = true end
             end
+            -- (in the tray, only between buttons: with none over it there's nothing to divide)
+            if self:OnMinimap() and #(self:TrayRows(true).top) == 0 then rowOut = false end
         end
         -- (editing the layout: the line shows, so there's somewhere to drop a button below it)
-        if self.editing and not self.compactAngle then rowOut = true end
+        if self.editing and not self.compactAngle and not self:OnMinimap() then rowOut = true end
         if rowOut and not dv:IsShown() then
             dv:Show()
             dv.fadeIn:Play()
@@ -4282,6 +4523,7 @@ function Kit:Refresh(animate)
     end
 
     self:PlaceSlots()
+    self:PaintTray()
     -- This kit's reminders in the panel (open or closed), in its own order.
     table.sort(inPanel, function(a, b) return (a.order or 0) < (b.order or 0) end)
     self.panelList = inPanel
@@ -4399,6 +4641,7 @@ function Kit:CombatToggled(mate)
             end
         end
     end
+    self:PaintTray()
     self:ApplyFade()
     self:PaintAll()
     if self.cfg.OnCombatToggle then self.cfg.OnCombatToggle(self, now) end
@@ -4408,6 +4651,10 @@ end
 function Kit:TogglePin(key)
     local slot = self.slotByKey[key]
     if InCombatLockdown() or not slot or slot.noPin then return end
+    if self:OnMinimap() then
+        if self:CanBar(slot) then self:SetOnScreen(key, not (self.slots[key] and self.slots[key].kcBar)) end
+        return
+    end
     if self.slots[key] and self.slots[key].kcBar then
         self:Print((Loc["%s is on a bar, so it's always shown. Edit the layout to move it."]):format(slot.label))
         return
@@ -4431,6 +4678,7 @@ end
 -- Spots saved before (no "ui" mark) are in the kit's own units; PlaceFree
 -- puts those back as they were and saves them again the new way.
 function Kit:SavePosition()
+    if self:OnMinimap() then return end -- (the spot it goes back to is kept)
     local kit = self.kit
     local x, y = kit:GetCenter()
     if not x then return end
@@ -4483,7 +4731,7 @@ end
 
 -- Slide a free-standing kit in from the edge if its slots wouldn't fit.
 function Kit:KeepOnScreen()
-    if InCombatLockdown() then return end
+    if InCombatLockdown() or self:OnMinimap() then return end
     local kit = self.kit
     local l, r, t, b = self:Reach()
     local x, y = kit:GetCenter()
@@ -4506,6 +4754,7 @@ end
 
 -- This kit's own saved spot (when the dock isn't placing it).
 function Kit:PlaceFree()
+    if self:OnMinimap() then self:PlaceOnMinimap() return end
     local p = self.db.point
     local kit = self.kit
     kit:ClearAllPoints()
@@ -4623,7 +4872,7 @@ function Kit:ApplyPosition()
     if InCombatLockdown() then self.pending = true return end
     self:ApplyButtonSize()
     local db = self.db
-    local scale = db.scale * (db.kitSize or 1)
+    local scale = self:ButtonScale()
     self:BeginMove()
     for _, btn in pairs(self.slots) do btn:SetScale(db.scale) end
     for _, fly in pairs(self.flyouts) do fly:SetScale(db.scale) end
@@ -4742,7 +4991,7 @@ function Kit:RegisterDock()
         Tuck = function(on) self:Tuck(on) end,
         PlaceFree = function() self:PlaceFree() end,
         SaveFree = function() self:SavePosition() end,
-        BaseScale = function() return self.db.scale * (self.db.kitSize or 1) end,
+        BaseScale = function() return self:ButtonScale() end,
         Reach = function() return self:Reach() end,
         IsHidden = function() return not self:ButtonShown() end,
         SetHidden = function(hide) self:SetShownKit(not hide) end,
@@ -4850,7 +5099,7 @@ function Kit:ApplyMinimap()
     if not (dbi and self.minimap) then return end
     local shared = self.Dock and self.Dock.SharedMinimap and self.Dock.SharedMinimap()
     -- (v45: without its kit button the kit has its own icon, shared or not)
-    local show = self.db.minimapButton and (not shared or self:NoButton()) and true or false
+    local show = self.db.minimapButton and (not shared or self:NoButton()) and not self:OnMinimap() and true or false
     self.db.minimapIcon.hide = not show -- (button bags read this too)
     if show then dbi:Show(self.prefix) else dbi:Hide(self.prefix) end
 end
@@ -4881,7 +5130,8 @@ function Kit:SetupMinimap()
             if self.cfg.MinimapTooltip then self.cfg.MinimapTooltip(self, tt) end
             tt:AddLine(Loc["Left-click: settings"], 1, 1, 1)
             tt:AddLine(Loc["Right-click: menu"], 1, 1, 1)
-            tt:AddLine(Loc["Drag: move around the minimap"], 1, 1, 1)
+            tt:AddLine(self:CanMinimap() and not self.db.locked and Loc["Drag: round the minimap, or off it to have the kit on your screen"]
+                or Loc["Drag: move around the minimap"], 1, 1, 1)
             return
         end
         tt:AddLine(Loc["Left-click: settings"], 1, 1, 1)
@@ -4892,6 +5142,7 @@ function Kit:SetupMinimap()
     self.minimap = dbi:GetMinimapButton(name)
     if plain then U.PlainMinimapArt(name)
     elseif art then U.StyleMinimapArt(name, art, self.media .. "glow_ring") end
+    self:WatchIcon()
     self:ApplyMinimap()
 end
 
@@ -4942,7 +5193,8 @@ function Kit:SettingsList(S)
 
     -- (v45) Settings about the kit button, for a kit that can do without one:
     -- only while it has it. orb: nil for every other kit.
-    local orb = cfg.noButton and function() return not self:NoButton() end or nil
+    -- (v47: or that can sit on the minimap, where most of them don't apply)
+    local orb = (cfg.noButton or cfg.onMinimap) and function() return not self:NoButton() and not self:OnMinimap() end or nil
     local function Orb() if orb and S.Only then S.Only(orb) end end
 
     S.Group(Loc["Kit"])
@@ -4951,7 +5203,7 @@ function Kit:SettingsList(S)
     S.Checkbox(db, "shown", (Loc["Show %s"]):format(self.name),
         Loc["Turn off to hide the whole kit (its button and every slot) without uninstalling it."],
         true, function() self:SetShownKit(db.shown) end)
-    Orb()
+    if cfg.noButton then Orb() end
     S.Checkbox(db, "locked", Loc["Lock it in place"], Loc["Stop the kit from being dragged. Also in the kit's right-click menu."], false)
     if self.Dock then
         Orb()
@@ -4959,6 +5211,7 @@ function Kit:SettingsList(S)
             Loc["On a screen edge on its own, the kit slides half off the screen until you mouse over it. Turn off to keep it fully on the screen. In a tuck box it still tucks with the box."],
             true, refresh)
     end
+    if cfg.onMinimap then Orb() end
     S.Checkbox(db, "minimapButton", Loc["Minimap button"],
         cfg.noButton and Loc["Left-click for these settings, drag to move it. Right-click opens the kit, or its menu while it's only the minimap icon."]
             or Loc["Left-click for these settings, right-click to open the kit, drag to move it."], true,
@@ -4966,12 +5219,18 @@ function Kit:SettingsList(S)
     S.Checkbox(db, "chatNotices", Loc["Chat messages"],
         Loc["Notices in chat when something changes (pinned in place, always shown, snoozed and the like). Slash commands still answer in chat."], true)
     if S.Grid then S.Grid(1) end
+    if cfg.onMinimap and window then
+        S.Choice(Loc["Show as"], Loc["On your screen, or just an icon on the minimap: click it and the kit's buttons slide out, reminders show in the reminder panel, and any button can be dragged out to stay on your screen. You can also drag the kit's button onto the minimap, or off it."],
+            { { "screen", Loc["On the screen"] }, { "minimap", Loc["Minimap icon"] } },
+            function() return self:OnMinimap() and "minimap" or "screen" end,
+            function(v) self:ShowAs(v) end)
+    end
     if cfg.GeneralSettings then cfg.GeneralSettings(self, S) end
     if cfg.mute and cfg.mute ~= "own" then
         S.Subheader(Loc["Reminders"])
         self:MuteSetting(S)
     end
-    S.Subheader(Loc["Closing"], orb)
+    S.Subheader(Loc["Closing"], cfg.noButton and orb or nil)
     S.Checkbox(db, "autoClose", Loc["Close the kit by itself"],
         Loc["The kit closes on its own a while after you open it. The time starts again whenever the mouse is on the kit or a drawer is open, so it won't close while you're using it. In combat it closes as the fight ends."],
         false, function() self:ArmOpenFade() end)
@@ -4983,7 +5242,7 @@ function Kit:SettingsList(S)
         S.Checkbox(db, "hideInCombat", Loc["Hide the kit in combat"], Loc["Hide the kit while you're in combat."], false,
             function() self:ApplyCombatHide() end)
     end
-    Orb()
+    if cfg.noButton then Orb() end
     S.Slider(db, "flyoutHide", Loc["Drawers close after"],
         Loc["In combat a drawer can't close when you click elsewhere, so it closes by itself this long after the mouse leaves it and its slot."],
         0.5, 0.2, 2, 0.1, function(v) return ("%.1fs"):format(v) end)
@@ -5042,6 +5301,12 @@ function Kit:SettingsList(S)
     Orb()
     S.Slider(db, "spread", Loc["Spread"], Loc["How far the buttons sit from the center icon: lower brings them in close, higher spreads them out."],
         1, 0.8, 1.5, 0.05, pct, function() self:Refresh(false) self:ApplyPosition() end)
+    if cfg.softSquare then
+        S.Dropdown(db, "shape", Loc["Button shape"],
+            Loc["The kit's buttons: round, or soft squares like Shuklock's Unit Frames. The kit's own button stays round."],
+            "round", { { "round", Loc["Round"] }, { "soft", Loc["Soft square"] } },
+            function() self:ApplyShapes() self:Refresh(false) self:ApplyPosition() end)
+    end
     S.Subheader(Loc["Layout"])
     Orb()
     S.Dropdown(db, "facing", Loc["Buttons open toward"],
@@ -5114,11 +5379,16 @@ function Kit:SettingsList(S)
         S.Header(Loc["Reminder panel"])
         local rp = db.reminderPanel
         local shared = function() C.SharePanel(rp) end
+        if cfg.onMinimap then
+            if S.Only then S.Only(function() return self:OnMinimap() end) end
+            S.Note(Loc["As a minimap icon, all the kit's reminders show in this panel."])
+            if S.Only then S.Only(function() return not self:OnMinimap() end) end
+        end
         S.Checkbox(rp, "on", (Loc["Put %s's reminders in the panel"]):format(self.name),
             (Loc["One panel for all your kits that you can put anywhere. With this on and %s closed, its reminders show there, full size, instead of beside the kit. They stay in the panel while the kit is open too (and in their places in the kit). Each kit has its own switch, so some kits' reminders can be in the panel and others by their kit."]):format(self.name)
                 .. " " .. (cfg.panelPinned and Loc["A pinned button stays by its kit, and its reminder shows in the panel too."] or Loc["A pinned button always stays by its kit."]),
             false, shared, "panelOn")
-        local panelOn = function() return rp.on and true or false end
+        local panelOn = function() return self:PanelOn() end
         S.Subheader(Loc["The panel (every kit)"], panelOn)
         S.Button(Loc["Place the panel"], Loc["Move"], Loc["Shows a grid and the panel's box of buttons: drag it where you want it. It snaps to the grid, the middle of the screen and your kit buttons; hold Shift to place it freely."],
             function() C.TogglePanelUnlocked(self) end)
@@ -5148,7 +5418,7 @@ function Kit:SettingsList(S)
             if not slot.noPanel and slot.Pop then pops[#pops + 1] = slot end
         end
         if #pops > 0 then
-            S.Subheader(Loc["Reminders in the panel"], panelOn)
+            S.Subheader(Loc["Reminders in the panel"], function() return panelOn() and not self:OnMinimap() end)
             if S.Grid then S.Grid(2) end
             for _, slot in ipairs(pops) do
                 S.Checkbox(db.panelSlots, slot.key, slot.label,
@@ -5417,6 +5687,7 @@ function C.PanelOn()
 end
 
 function Kit:PanelOn()
+    if self:OnMinimap() then return true end -- (v47: nowhere else for them)
     local p = self.db and self.db.reminderPanel
     return p and p.on and true or false
 end
@@ -6069,6 +6340,7 @@ end
 -- Whether a slot goes in the panel with the kit closed (panel on, ticked).
 function Kit:PanelAssigned(slot)
     if slot.noPanel or not slot.Pop or not self:PanelOn() then return false end
+    if self:OnMinimap() then return true end
     local t = self.db and self.db.panelSlots
     return t and t[slot.key] and true or false
 end
@@ -6320,7 +6592,18 @@ end
 -- The bars as they are (or, while a button is being dragged, as they'd be).
 function Kit:Bars()
     if not self.cfg.bars then return {} end
-    return self.barPreview or (self.cdb and self.cdb.bars) or {}
+    return self.barPreview or self:SavedBars()
+end
+
+-- (v47) The bars as saved. The kit on the minimap has a set of its own
+-- (cdb.trayBars), so going there and back changes neither.
+function Kit:SavedBars()
+    if not self.cdb then return {} end
+    return self.cdb[self:OnMinimap() and "trayBars" or "bars"] or {}
+end
+
+function Kit:SaveBars(bars)
+    self.cdb[self:OnMinimap() and "trayBars" or "bars"] = bars
 end
 
 -- Is this slot on a bar (as of the last refresh)?
@@ -6334,9 +6617,14 @@ end
 function Kit:CleanBars()
     local cdb = self.cdb
     if not cdb then return end
+    cdb.bars = self:TidyBars(cdb.bars)
+    if cdb.trayBars then cdb.trayBars = self:TidyBars(cdb.trayBars) end
+end
+
+function Kit:TidyBars(bars)
     local out, seen = {}, {}
-    if self.cfg.bars and type(cdb.bars) == "table" then
-        for _, bar in ipairs(cdb.bars) do
+    if self.cfg.bars and type(bars) == "table" then
+        for _, bar in ipairs(bars) do
             if type(bar) == "table" and type(bar.keys) == "table" then
                 local keys = {}
                 for _, key in ipairs(bar.keys) do
@@ -6352,7 +6640,7 @@ function Kit:CleanBars()
             end
         end
     end
-    cdb.bars = out
+    return out
 end
 
 -- A copy of some bars without one slot (and without any bar that leaves empty).
@@ -6504,8 +6792,8 @@ function Kit:ResetLayout()
     if not self.cfg.bars then return end
     if InCombatLockdown() then self:Print(Loc["That can only change out of combat."], true) return end
     C.StopEditDrag(true)
-    self.cdb.bars = {}
-    self.cdb.zones = nil
+    self:SaveBars({})
+    if not self:OnMinimap() then self.cdb.zones = nil end -- (the kit's own layout isn't what's showing there)
     self:ApplyZones()
     self:Refresh(false)
     if self.Dock and self.Dock.Layout then self.Dock.Layout() end
@@ -6702,10 +6990,10 @@ local UNFACE = {
     right = function(x, y) return -y, x end,
 }
 function Kit:LayoutPoint(mx, my)
-    if self.edgeSide or self.compactAngle or self.parked then return nil end
+    if self.edgeSide or self.compactAngle or self.parked or self:OnMinimap() then return nil end
     local kx, ky = self:KitCentreUI()
     if not kx then return nil end
-    local k = (self.db.scale or 1) * (self.db.spread or 1)
+    local k = (self.db.scale or 1) * self:Spread()
     return UNFACE[self:Facing()]((mx - kx) / k, (my - ky) / k)
 end
 
@@ -6768,7 +7056,7 @@ function Kit:ZoneBands()
         if ring then rings[#rings + 1] = { key = z.key, r = ring.radius } end
     end
     table.sort(rings, function(a, b) return a.r < b.r end)
-    local sp = (self.db and self.db.spread) or 1
+    local sp = self:Spread()
     local icon = (self.KIT or 60) / 2 * ((self.db and self.db.kitSize) or 1) / sp + 2
     local BTN = self.BTN or 37
     local bands = {}
@@ -6835,9 +7123,9 @@ local ZONE_LINE = 0.965 -- (where zone_ring's line sits: this far from its middl
 function Kit:PaintZones()
     local zones = self.cfg.zones
     if not zones then return end
-    local on = self.editing and not (self.edgeSide or self.compactAngle or self.parked)
+    local on = self.editing and not (self.edgeSide or self.compactAngle or self.parked or self:OnMinimap())
     local lists = self:Zones()
-    local sp = self.db.spread or 1
+    local sp = self:Spread()
     local BTN = self.BTN
     local bands = self:ZoneBands()
     local nRings = 0
@@ -6903,6 +7191,10 @@ function Kit:PaintZones()
         end
     end
 end
+
+-- (The minimap: how near its edge a drop goes on it, how far a pull comes
+-- off; the icon's size and the tray's measures. See "On the minimap".)
+local MINI = { size = 32, near = 30, off = 60, per = 6, pad = 10, gap = 8 }
 
 ---------------------------------------------------------------------------
 -- Without the kit button (v45), for a kit with cfg.noButton
@@ -7095,7 +7387,11 @@ function Kit:ApplyButtonMode()
     end
     if self:NoButton() then
         self.tucked, self.quiet = false, nil
-        self.db.minimapButton = true -- (it's all there is of the kit)
+        local db = self.db
+        if db.minimapWas == nil then db.minimapWas = db.minimapButton and true or false end
+        db.minimapButton = true -- (it's all there is of the kit)
+    elseif self.db.minimapWas ~= nil then
+        self.db.minimapButton, self.db.minimapWas = self.db.minimapWas, nil -- (as you had it with the kit button)
     end
     self.kit:SetShown(self:ButtonShown() and not self.tucked)
     self:Refresh(false)
@@ -7103,6 +7399,89 @@ function Kit:ApplyButtonMode()
     self:Refresh(false) -- (where the dock put it)
     self:ApplyMinimap()
     self:SettingsChanged()
+end
+
+-- Dragging between the two (v47, cfg.SetNoButton). The kit button dropped on
+-- the minimap comes here from SnapToMinimap; the icon pulled off it from
+-- WatchIcon. x, y: where the button goes (UIParent units from the screen's
+-- bottom left). Out of combat only.
+function Kit:DragToIcon(angle)
+    self.db.minimapIcon.minimapPos = angle or self.db.minimapIcon.minimapPos
+    self.cfg.SetNoButton(self, true)
+    self:ApplyButtonMode()
+    self:PlaceMinimap()
+    if self.optionsUI and self.optionsUI.frame:IsShown() then self:PaintOptions() end
+end
+
+function Kit:DragOffIcon(x, y)
+    if InCombatLockdown() or not self:NoButton() then return end
+    local D, db = self.Dock, self.db
+    if D and D.IsDocked and D.IsDocked(self.key) and D.Undock then D.Undock(self.key) end
+    -- (a kit that has only ever been the icon: pulled off, it isn't there any more)
+    if db.minimapWas == nil then db.minimapWas = false end
+    db.shown = true
+    self:SavePositionAt(x, y)
+    self.cfg.SetNoButton(self, false)
+    self:ApplyButtonMode()
+    self:ApplyPosition()
+    if self.optionsUI and self.optionsUI.frame:IsShown() then self:PaintOptions() end
+end
+
+-- The icon held: LibDBIcon moves it round the minimap; well off that, a copy
+-- of the kit button follows the mouse instead, and letting go there puts the
+-- button there. Watched from the press, since LibDBIcon sets its drag
+-- scripts afresh on every Refresh (a hook on those wouldn't last). An icon
+-- that a button-bag addon has taken off the minimap is left alone.
+function Kit:WatchIcon()
+    local b = self.minimap
+    if not (b and self.cfg.SetNoButton) or b.kcPull then return end
+    b.kcPull = true
+    local w = CreateFrame("Frame", nil, UIParent)
+    w:SetFrameStrata("TOOLTIP")
+    w:EnableMouse(false)
+    w.icon = w:CreateTexture(nil, "ARTWORK")
+    w.icon:SetAllPoints()
+    w:Hide()
+    local function Off(on)
+        if on == w.off then return end
+        w.off = on
+        w:SetAlpha(on and 0.85 or 0)
+        if on then w.was = b:GetAlpha() b:SetAlpha(0) elseif w.was then b:SetAlpha(w.was) w.was = nil end
+    end
+    w:SetScript("OnHide", function() Off(false) U.MinimapGlow(self, false) end)
+    w:SetScript("OnUpdate", function()
+        if InCombatLockdown() or not self:NoButton() then w:Hide() return end -- (a fight: it stays an icon)
+        local far = U.FromMinimap()
+        if not far then w:Hide() return end
+        if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then
+            local x, y = w.x, w.y
+            local off = w.off
+            w:Hide()
+            if off then
+                self.db.minimapIcon.minimapPos = w.from -- (not where the ring was nearest on the way out)
+                self:DragOffIcon(x, y)
+            end
+            return
+        end
+        Off(far > MINI.off)
+        U.MinimapGlow(self, w.off, false)
+        if not w.off then return end
+        local s = UIParent:GetEffectiveScale()
+        local x, y = GetCursorPosition()
+        w.x, w.y = x / s, y / s
+        w:ClearAllPoints()
+        w:SetPoint("CENTER", UIParent, "BOTTOMLEFT", w.x, w.y)
+    end)
+    b:HookScript("OnMouseDown", function(_, mouse)
+        if mouse ~= "LeftButton" or self.db.locked or InCombatLockdown() or not self:NoButton() then return end
+        if b:GetParent() ~= _G.Minimap then return end
+        local size = self.KIT * (self.db.scale or 1) * (self.db.kitSize or 1)
+        w:SetSize(size, size)
+        w.icon:SetTexture(self.kit.icon:GetTexture())
+        w.from, w.off = self.db.minimapIcon.minimapPos, nil
+        w:SetAlpha(0)
+        w:Show()
+    end)
 end
 
 -- The number on the minimap icon.
@@ -7127,6 +7506,492 @@ function Kit:PaintMinimapCount()
         b.kcCount = t
     end
     t:SetText(n and n > 0 and n or "")
+end
+
+---------------------------------------------------------------------------
+-- On the minimap (v47), for a kit with cfg.onMinimap
+--
+-- The kit button dropped on the minimap (or just outside it) snaps onto its
+-- ring as an icon, and pulled well off it is back on the screen where it's
+-- let go. It's the same button all along, only small and put there, so
+-- everything it does carries on: it opens and closes the kit in combat too,
+-- which one of the minimap's own icons couldn't (they aren't secure).
+-- db.onMinimap = { angle = degrees } while it's there, nil otherwise; its
+-- spot on the screen stays in db.point for when it comes back.
+--
+-- It's placed by where the minimap is on the screen, never anchored to it: a
+-- frame a secure one is anchored to can't be moved in combat either, and the
+-- minimap isn't ours to lock. FollowMinimap keeps up with it out of combat.
+--
+-- Open, the kit is a tray beside the icon, toward the room there is: the
+-- buttons from round the kit in rows, the small ones, the line, and the
+-- row under it. Closed, nothing sits by the icon: reminders go in the
+-- reminder panel, and buttons that stay out are on bars. Dragging a button out
+-- of the open tray puts it on the screen, or on a bar (C.StartEditDrag). Bars
+-- themselves only move in edit mode, open tray or not. They're a set of
+-- their own (cdb.trayBars), started from the kit's bars and its pinned slots.
+---------------------------------------------------------------------------
+
+
+function Kit:OnMinimap()
+    return self.cfg.onMinimap and self.db and self.db.onMinimap and _G.Minimap and true or false
+end
+
+-- Whether its button can be dragged onto the minimap: to sit there itself, or
+-- to give way to its icon (a kit that can do without a button).
+function Kit:CanMinimap()
+    if not _G.Minimap then return false end
+    return (self.cfg.onMinimap or (self.cfg.SetNoButton and self.minimap)) and true or false
+end
+
+-- The kit button's scale, wherever it is.
+function Kit:ButtonScale()
+    if self:OnMinimap() then return MINI.size / self.KIT end
+    return self.db.scale * (self.db.kitSize or 1)
+end
+
+-- What brings a frame hung on the small icon back to the kit's own size (1
+-- while the kit is on the screen).
+function Kit:IconRatio()
+    if not self:OnMinimap() then return 1 end
+    return (self.db.scale or 1) / self:ButtonScale()
+end
+
+-- The minimap: its middle, half-width and shape, in UIParent units from the
+-- screen's bottom left.
+function U.MinimapBox()
+    local m = _G.Minimap
+    if not (m and m.GetCenter) then return nil end
+    local x, y = m:GetCenter()
+    if not x then return nil end
+    local k = m:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local shape = GetMinimapShape and GetMinimapShape() or "ROUND"
+    return x * k, y * k, m:GetWidth() * k / 2, shape == "SQUARE"
+end
+
+-- A spot (the mouse, if not given) against the minimap: how far outside its
+-- edge it is (negative: on it), and at which angle.
+function U.FromMinimap(x, y)
+    local m = _G.Minimap
+    if not (m and m:IsVisible()) then return nil end
+    local mx, my, half, square = U.MinimapBox()
+    if not mx then return nil end
+    if not x then
+        x, y = GetCursorPosition()
+        local s = UIParent:GetEffectiveScale()
+        x, y = x / s, y / s
+    end
+    local dx, dy = x - mx, y - my
+    local d = square and math.max(math.abs(dx), math.abs(dy)) or math.sqrt(dx * dx + dy * dy)
+    return d - half, math.deg(math.atan2(dy, dx)) % 360
+end
+
+function Kit:MinimapNear(x, y)
+    local d, angle = U.FromMinimap(x, y)
+    return d and d <= MINI.near and true or false, angle
+end
+
+-- The icon's place on the ring (as LibDBIcon puts its own there).
+function Kit:MinimapSpot()
+    local mx, my, half, square = U.MinimapBox()
+    if not mx then return nil end
+    local a = math.rad(self.db.onMinimap.angle or 215)
+    local r = half + 5
+    local x, y = math.cos(a), math.sin(a)
+    if square then
+        local diag = math.sqrt(2 * r * r) - 10
+        x, y = math.max(-r, math.min(x * diag, r)), math.max(-r, math.min(y * diag, r))
+    else
+        x, y = x * r, y * r
+    end
+    return mx + x, my + y
+end
+
+function Kit:PlaceOnMinimap()
+    if InCombatLockdown() then self.pending = true return end
+    local x, y = self:MinimapSpot()
+    if not x then return end -- (no minimap to measure yet: FollowMinimap has it soon)
+    local kit = self.kit
+    kit:SetScale(self:ButtonScale())
+    local k = kit:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    kit:ClearAllPoints()
+    kit:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / k, y / k)
+    self.miniX, self.miniY = x, y
+end
+
+function Kit:FollowMinimap()
+    if not self:OnMinimap() or InCombatLockdown() or self.iconDrag then return end
+    local x, y = self:MinimapSpot()
+    if not x or (self.miniX and math.abs(x - self.miniX) < 0.5 and math.abs(y - self.miniY) < 0.5) then return end
+    self:PlaceOnMinimap()
+    self:Refresh(false) -- (the tray may open the other way from there)
+end
+
+-- Shift-click on the icon: the kit's own (cfg.MinimapShiftClick). True if it had one.
+function Kit:MinimapShift()
+    if not (self:OnMinimap() and self.cfg.MinimapShiftClick) then return false end
+    self.cfg.MinimapShiftClick(self)
+    return true
+end
+
+-- Everything that changes as the kit goes onto the minimap or comes off it.
+-- Out of combat only.
+function Kit:MinimapChanged()
+    self.miniX, self.miniY = nil, nil
+    if self:OnMinimap() and self.cfg.bars and not self.cdb.trayBars then
+        -- The first time: the bars you have, and your pinned buttons on one more.
+        local bars = self:BarsWithout(self.cdb.bars, nil)
+        local on, keys = {}, {}
+        for _, bar in ipairs(bars) do for _, key in ipairs(bar.keys) do on[key] = true end end
+        for _, slot in ipairs(self.cfg.slots) do
+            if self.cdb.pinned[slot.key] and not on[slot.key] and self:CanBar(slot) then keys[#keys + 1] = slot.key end
+        end
+        if #keys > 0 then bars[#bars + 1] = { x = 0, y = -200, dir = "row", keys = keys } end
+        self.cdb.trayBars = bars
+    end
+    -- (the slots' anchors and sizes were for the other place)
+    self:FinishSlides()
+    for _, btn in pairs(self.slots) do btn.placedX, btn.placedY = nil, nil end
+    if self.tray then self.tray:Hide() end
+    self:ApplyZones()
+    self:ApplyMinimap()
+    self:ApplyPosition()
+    self:Refresh(false)
+    if self.cfg.OnFacing then self.cfg.OnFacing(self) end
+    self:SettingsChanged()
+    if self.optionsUI and self.optionsUI.frame:IsShown() then self:PaintOptions() end
+end
+
+function Kit:SnapToMinimap(angle)
+    if InCombatLockdown() or not self:CanMinimap() then return end
+    if self.editing then self:SetEdit(false) end
+    if self.open then self:SetOpen(false) end
+    local D, point = self.Dock, self.db.point
+    if D and D.dragging and D.dragging.key == self.key then D.DragStop(self.key)
+    elseif self.kit.moving then
+        self.kit.moving = nil
+        self.kit:StopMovingOrSizing()
+    end
+    if D and D.IsDocked and D.IsDocked(self.key) and D.Undock then D.Undock(self.key) end
+    self.db.point = point -- (where it goes back to: its spot before this drag)
+    if not self.cfg.onMinimap then self:DragToIcon(angle) return end
+    self.db.onMinimap = { angle = angle or 215 }
+    self:MinimapChanged()
+end
+
+-- x, y: where on the screen (UIParent units from its bottom left), else its
+-- old spot.
+function Kit:LeaveMinimap(x, y)
+    if InCombatLockdown() or not self:OnMinimap() then return end
+    if self.editing then self:SetEdit(false) end
+    if self.open then self:SetOpen(false) end
+    self.db.onMinimap = nil
+    if x then self:SavePositionAt(x, y) end
+    self:MinimapChanged()
+end
+
+function Kit:ShowAs(where)
+    if InCombatLockdown() then self:Print(Loc["That can only change out of combat."], true) return end
+    if where == "minimap" and not self:OnMinimap() then self:SnapToMinimap(215)
+    elseif where ~= "minimap" then self:LeaveMinimap() end
+end
+
+-- A button onto the screen (the first bar in the tray's set, or a new one), or
+-- back in the tray.
+function Kit:SetOnScreen(key, on)
+    if InCombatLockdown() or not self:OnMinimap() then return end
+    local bars = self:BarsWithout(self:SavedBars(), key)
+    if on then
+        if bars[1] then table.insert(bars[1].keys, key)
+        else bars[1] = { x = 0, y = -200, dir = "row", keys = { key } } end
+        self.db.trayLearnt = true
+    end
+    self:SaveBars(bars)
+    self:ApplyZones()
+    self:Refresh(false)
+    local slot = self.slotByKey[key]
+    self:Print((on and Loc["%s: always shown."] or Loc["%s: back in the tray."]):format(slot and slot.label or key))
+    self:SettingsChanged()
+end
+
+-- The glow round the minimap while something could drop on it.
+function U.MinimapGlow(kit, on, near)
+    local f = C.miniGlow
+    if not on then
+        if f then f:Hide() end
+        return
+    end
+    local x, y, half = U.MinimapBox()
+    if not x then return end
+    if not f then
+        f = CreateFrame("Frame", nil, UIParent)
+        f:SetFrameStrata("HIGH")
+        f:EnableMouse(false)
+        f.tex = f:CreateTexture(nil, "OVERLAY")
+        f.tex:SetAllPoints()
+        f.tex:SetTexture(kit.media .. "glow_ring")
+        f.tex:SetBlendMode("ADD")
+        f.tex:SetVertexColor(1, 0.82, 0.3)
+        f.text = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        C.miniGlow = f
+    end
+    f:SetSize(half * 2.5, half * 2.5)
+    f:ClearAllPoints()
+    f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+    -- (its words under the minimap, or over it at the bottom of the screen)
+    f.text:ClearAllPoints()
+    if y > UIParent:GetHeight() / 2 then f.text:SetPoint("TOP", f, "BOTTOM", 0, 2)
+    else f.text:SetPoint("BOTTOM", f, "TOP", 0, -2) end
+    f.tex:SetAlpha(near and 1 or 0.45)
+    f.text:SetText(near and Loc["Let go: minimap icon"] or Loc["Drop it here for just an icon"])
+    f:Show()
+end
+
+-- While the kit button is dragged about the screen: the minimap lights up,
+-- and brighter once letting go would put it there. Kit Dock's own preview
+-- (the minimap is often in a corner) stays out of it then.
+function Kit:WatchMinimap(on)
+    local w = self.miniWatcher
+    self.miniWatch = on or nil
+    if not on then
+        if w then w:Hide() end
+        U.MinimapGlow(self, false)
+        return
+    end
+    if not w then
+        w = CreateFrame("Frame")
+        w:SetScript("OnUpdate", function()
+            local d = U.FromMinimap()
+            if not d or InCombatLockdown() then U.MinimapGlow(self, false) return end
+            local near = d <= MINI.near
+            U.MinimapGlow(self, true, near)
+            local D = self.Dock
+            if near and D then
+                if D.EdgeGlow then D.EdgeGlow(nil) end
+                if D.Hover then D.Hover(nil) end
+            end
+        end)
+        self.miniWatcher = w
+    end
+    w:Show()
+end
+
+-- The icon dragged: round the ring, or, once it's pulled well off, under the
+-- mouse at its size on the screen until it's let go.
+function Kit:StartIconDrag()
+    if InCombatLockdown() then return end
+    if self.open then self:SetOpen(false) end
+    self.iconDrag = {}
+    local w = self.iconDragger
+    if not w then
+        w = CreateFrame("Frame")
+        w:SetScript("OnUpdate", function() self:IconDragTick() end)
+        self.iconDragger = w
+    end
+    w:Show()
+end
+
+function Kit:IconDragTick()
+    local d = self.iconDrag
+    if not d or InCombatLockdown() then return end
+    local far, angle = U.FromMinimap()
+    if not far then return end
+    local kit = self.kit
+    if far <= MINI.off then
+        d.x = nil
+        self.db.onMinimap.angle = angle
+        self:PlaceOnMinimap()
+    else
+        local s = UIParent:GetEffectiveScale()
+        local x, y = GetCursorPosition()
+        d.x, d.y = x / s, y / s
+        kit:SetScale(self.db.scale * (self.db.kitSize or 1))
+        local k = kit:GetEffectiveScale() / s
+        kit:ClearAllPoints()
+        kit:SetPoint("CENTER", UIParent, "BOTTOMLEFT", d.x / k, d.y / k)
+    end
+    U.MinimapGlow(self, true, far <= MINI.off)
+end
+
+function Kit:EndIconDrag()
+    local d = self.iconDrag
+    self.iconDrag = nil
+    if self.iconDragger then self.iconDragger:Hide() end
+    U.MinimapGlow(self, false)
+    if not d then return end
+    if d.x then self:LeaveMinimap(d.x, d.y) return end
+    self:PlaceOnMinimap()
+    self:Refresh(false)
+end
+
+-- Slots that belong in the tray: the ones with a place on the kit (a zone), or
+-- any that can be pinned for a kit without zones. The small reminder
+-- stand-ins have neither.
+function Kit:InTray(slot)
+    if not self.cfg.zones then return not slot.noPin end
+    self:ZoneDefaults()
+    return self.zoneHome[slot.key] and true or false
+end
+
+-- What's in the tray, in the order it has on the kit. live: only what's out
+-- now, not the layout being tried.
+function Kit:TrayRows(live)
+    local rows, seen = { top = {}, small = {}, below = {} }, {}
+    local function Take(row, key)
+        local btn = self.slots[key]
+        if not btn or seen[key] or btn.kcBar then return end
+        seen[key] = true
+        local out
+        if live then out = btn:IsShown() and not btn.closing else out = self:WouldShow(btn) end
+        if out then row[#row + 1] = btn end
+    end
+    if self.cfg.zones then
+        local lists = self:Zones()
+        for _, z in ipairs(self.cfg.zones) do
+            for _, key in ipairs(lists[z.key] or {}) do
+                Take(z.y and rows.below or z.small and rows.small or rows.top, key)
+            end
+        end
+    else
+        local below = {}
+        for _, key in ipairs(self.cfg.divider and self.cfg.divider.below or {}) do below[key] = true end
+        for _, slot in ipairs(self.cfg.slots) do
+            Take(below[slot.key] and rows.below or slot.small and rows.small or rows.top, slot.key)
+        end
+    end
+    return rows
+end
+
+-- Lay the tray out: every slot's spot from the icon's middle, in the slots'
+-- own units, and the tray's box, line and hint (self.trayGeo). Works for the
+-- trial layout too, so opening it in combat lands in the same places.
+function Kit:PlaceTray()
+    local opened = self.open
+    local rows = self:TrayRows()
+    local extras = {}
+    for _, f in ipairs(self.cfg.TrayExtras and self.cfg.TrayExtras(self) or {}) do extras[#extras + 1] = f end
+    if not self.trial then
+        for _, btn in pairs(self.slots) do self:PlaceSub(btn) end
+    end
+    if not opened then
+        if not self.trial then self.liveDiv = false end
+        return
+    end
+    local BTN, SMALL, pad, gap, per = self.BTN, 22, MINI.pad, MINI.gap, MINI.per
+    -- Lines from the top down: { items, size }.
+    local lines = {}
+    local function Lines(list, size)
+        for i = 1, #list, per do
+            local line = { size = size }
+            for j = i, math.min(i + per - 1, #list) do line[#line + 1] = list[j] end
+            lines[#lines + 1] = line
+        end
+    end
+    Lines(rows.top, BTN)
+    local small = {}
+    for _, f in ipairs(extras) do small[#small + 1] = f end
+    for _, b in ipairs(rows.small) do small[#small + 1] = b end
+    Lines(small, SMALL)
+    local divided = self.cfg.divider and #lines > 0 and #rows.below > 0
+    if divided then lines[#lines + 1] = { line = true, size = 12 } end
+    Lines(rows.below, BTN)
+    local hint = not self.db.trayLearnt and self.cfg.bars and true or false
+    local w, h = 3 * (BTN + gap), pad
+    for i, line in ipairs(lines) do
+        w = math.max(w, #line * (line.size + gap) - gap)
+        h = h + line.size + (i < #lines and gap or 0)
+    end
+    if #lines == 0 then h = h + 26 end
+    w = w + 2 * pad
+    if hint or #lines == 0 then w = math.max(w, 250) end
+    h = h + (hint and 30 or 14) -- (room under the last row: the hint, a kit's arrow or a corner button)
+
+    -- Beside the icon, whichever way keeps it on the screen and off the minimap.
+    local s = self.db.scale or 1
+    local half = self:KitHalfUnits()
+    local best
+    local ix, iy = self:MinimapSpot()
+    local mx, my, mh = U.MinimapBox()
+    local W, H = UIParent:GetWidth(), UIParent:GetHeight()
+    for n, way in ipairs({ { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }) do
+        local x0 = way[1] < 0 and -w + half or -half
+        local y0 = way[2] < 0 and -h - half - 4 or half + 4
+        local cost = n * 0.01
+        if ix then
+            local l, r, b, t = ix + x0 * s, ix + (x0 + w) * s, iy + y0 * s, iy + (y0 + h) * s
+            cost = cost + 1000 * (math.max(0, -l) + math.max(0, r - W) + math.max(0, -b) + math.max(0, t - H))
+            local ox = math.min(r, mx + mh) - math.max(l, mx - mh)
+            local oy = math.min(t, my + mh) - math.max(b, my - mh)
+            if ox > 0 and oy > 0 then cost = cost + math.min(ox, oy) end
+        end
+        if not best or cost < best.cost then
+            best = { cost = cost, x0 = x0, x1 = x0 + w, y0 = y0, y1 = y0 + h, down = way[2] < 0, left = way[1] < 0 }
+        end
+    end
+    best.hint, best.empty = hint, #lines == 0
+
+    local mid, y = (best.x0 + best.x1) / 2, best.y1 - pad
+    local div = false
+    for _, line in ipairs(lines) do
+        local cy = y - line.size / 2
+        if line.line then
+            div = { x = mid, y = cy, w = w - 2 * pad, h = 16, tw = w - 2 * pad, rot = 0 }
+        else
+            for i, f in ipairs(line) do
+                local x = mid + (i - (#line + 1) / 2) * (line.size + gap)
+                if f.slot then self:PlaceAt(f, x, cy)
+                elseif not (self.trial and InCombatLockdown()) then
+                    -- (one of the kit's own small frames, hung on the icon)
+                    f:SetScale(self:IconRatio())
+                    f:ClearAllPoints()
+                    f:SetPoint("CENTER", self.kit, "CENTER", x, cy)
+                end
+            end
+        end
+        y = y - line.size - gap
+    end
+    self.trayGeo = best
+    if self.trial then self.trial.div = div return end
+    self.liveDiv = div
+    local dv = self.divider
+    if dv and div then
+        dv:ClearAllPoints()
+        dv:SetPoint("CENTER", self.kit, "CENTER", div.x, div.y)
+        dv:SetSize(div.w, 16)
+        dv.tex:SetSize(div.w, 16)
+        dv.tex:SetRotation(0)
+        dv.edged = true
+    end
+end
+
+-- The tray's box, under its buttons. It isn't secure, so it can show and hide
+-- in combat; it takes the mouse so a click between two buttons doesn't go
+-- through to the world.
+function Kit:PaintTray()
+    local f, g = self.tray, self.trayGeo
+    if not (self:OnMinimap() and self.open and g and self.db.shown ~= false) then
+        if f then f:Hide() end
+        return
+    end
+    if not f then
+        f = OptPanel("Frame", self.prefix .. "Tray", self.holder)
+        f:SetFrameStrata("MEDIUM")
+        f:SetFrameLevel(9) -- (over the minimap's own icons, under the kit button)
+        f:EnableMouse(true)
+        f:SetScript("OnEnter", function() self:Hover(true) end)
+        f:SetScript("OnLeave", function() self:Hover(false) end)
+        f.hint = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        f.hint:SetPoint("BOTTOM", 0, 8)
+        self.tray = f
+    end
+    f:SetScale(self.db.scale or 1)
+    f:SetSize(g.x1 - g.x0, g.y1 - g.y0)
+    f:ClearAllPoints()
+    f:SetPoint("BOTTOMLEFT", self.kit, "CENTER", g.x0, g.y0)
+    f.hint:SetText(g.empty and Loc["All your buttons are on your screen."] or g.hint and Loc["Drag a button out to keep it on your screen"] or "")
+    f.hint:ClearAllPoints()
+    if g.empty then f.hint:SetPoint("CENTER") else f.hint:SetPoint("BOTTOM", 0, 8) end
+    f:Show()
 end
 
 ---------------------------------------------------------------------------
@@ -7226,7 +8091,7 @@ function Kit:EditCover(btn)
         ov:SetAllPoints(btn)
         ov:Hide()
         local hl = ov:CreateTexture(nil, "OVERLAY", nil, 7)
-        hl:SetTexture(self.media .. "glow_ring")
+        hl:SetTexture(self:ShapeArt("glow_ring"))
         hl:SetBlendMode("ADD")
         hl:SetPoint("CENTER")
         hl:SetVertexColor(1, 0.82, 0.3)
@@ -7238,7 +8103,8 @@ function Kit:EditCover(btn)
             GameTooltip:SetOwner(o, "ANCHOR_RIGHT")
             GameTooltip:AddLine(btn.slot.label)
             GameTooltip:AddLine(Loc["Drag to move it."], 1, 1, 1)
-            GameTooltip:AddLine(btn.kcBar and Loc["Drop it on the kit to put it back."] or Loc["Drop it away from the kit to float it."], 1, 0.82, 0)
+            GameTooltip:AddLine(self:OnMinimap() and (btn.kcBar and Loc["Drop it on the tray to put it back."] or Loc["Drag it out to keep it on your screen"])
+                or btn.kcBar and Loc["Drop it on the kit to put it back."] or Loc["Drop it away from the kit to float it."], 1, 0.82, 0)
             GameTooltip:Show()
         end)
         ov:SetScript("OnLeave", function(o)
@@ -7347,6 +8213,7 @@ local function EditGhost(kit)
             mask:SetTexture(kit.media .. "circle_mask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
             mask:SetAllPoints(g.icon)
             g.icon:AddMaskTexture(mask)
+            g.mask = mask
         end
         g.ring = g:CreateTexture(nil, "OVERLAY")
         g.ring:SetTexture(kit.media .. "glow_ring")
@@ -7360,6 +8227,15 @@ local function EditGhost(kit)
         g.label:SetShadowOffset(1, -1)
         g:Hide()
         C.editGhost = g
+    end
+    -- (one for every kit: in this one's button shape)
+    local art = kit:ShapeArt("glow_ring")
+    if g.art ~= art then
+        g.art = art
+        g.ring:SetTexture(art)
+        if g.mask then g.mask:SetTexture(kit:ShapeArt("circle_mask"), "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE") end
+        local t = kit:IsSoft() and TRIM or 0
+        g.icon:SetTexCoord(t, 1 - t, t, 1 - t)
     end
     return g
 end
@@ -7390,6 +8266,7 @@ local function EditMark(kit, btn)
         C.editMark = m
     end
     if not btn then m:Hide() return end
+    m.tex:SetTexture(kit:ShapeArt("glow_ring"))
     -- (anchored to the button, not a child of it: the button is faint while it's dragged)
     m:SetFrameLevel(btn:GetFrameLevel() + 2)
     m:ClearAllPoints()
@@ -7410,7 +8287,7 @@ local function TargetText(kit, t)
     elseif t.new then
         return Loc["Floating on its own"]
     elseif t.kit then
-        return Loc["Back in its place"]
+        return kit:OnMinimap() and Loc["In the tray"] or Loc["Back in its place"]
     end
 end
 
@@ -7438,13 +8315,14 @@ local function BarSpot(kit, x, y, hw, hh, ex)
 end
 
 -- A button was pressed in edit mode: it's a drag once the mouse has moved.
-function C.StartEditDrag(kit, btn)
-    if C.editDrag or InCombatLockdown() or not kit.editing then return end
+-- tray (v47): it was dragged out of the open tray instead, no edit mode.
+function C.StartEditDrag(kit, btn, tray)
+    if C.editDrag or InCombatLockdown() or not (kit.editing or tray) then return end
     local mx, my = Cursor()
     local key = btn.slot.key
     kit:ZoneDefaults()
-    C.editDrag = { kit = kit, kind = "slot", key = key, btn = btn,
-        base = kit:BarsWithout(kit.cdb.bars, key), downX = mx, downY = my,
+    C.editDrag = { kit = kit, kind = "slot", key = key, btn = btn, tray = tray or nil,
+        base = kit:BarsWithout(kit:SavedBars(), key), downX = mx, downY = my,
         -- (the kit's zones without it, if it's a slot that lives in one)
         zbase = kit.zoneHome and kit.zoneHome[key] and kit:ZonesWithout(kit:Zones(), key) or nil }
     editDriver:Show()
@@ -7474,7 +8352,7 @@ function C.StopEditDrag(cancel)
         kit:DropGlow(false)
         local changed = false
         if not cancel and d.moved and kit.barPreview and not InCombatLockdown() then
-            kit.cdb.bars = kit.barPreview
+            kit:SaveBars(kit.barPreview)
             if kit.zonePreview then kit.cdb.zones = kit.zonePreview end
             changed = true
         end
@@ -7483,6 +8361,7 @@ function C.StopEditDrag(cancel)
         if changed then
             kit:CleanBars()
             kit:CleanZones()
+            if kit:OnMinimap() and #kit:SavedBars() > 0 then kit.db.trayLearnt = true end -- (the tray's hint has done its job)
         end
         kit:ApplyZones() -- (the kit's tables as saved, whether or not anything changed)
         if InCombatLockdown() then
@@ -7506,7 +8385,7 @@ editDriver:SetScript("OnUpdate", function(f)
     local d = C.editDrag
     if not d then f:Hide() return end
     local kit = d.kit
-    if InCombatLockdown() or not kit.editing then C.StopEditDrag(true) return end
+    if InCombatLockdown() or not (kit.editing or (d.tray and kit.open)) then C.StopEditDrag(true) return end
     local mx, my = Cursor()
     local down = IsMouseButtonDown and IsMouseButtonDown("LeftButton")
     if d.kind == "bar" then
@@ -7622,7 +8501,8 @@ local function BuildEditBar()
             local m = movers[key]
             if m.placing then names[#names + 1] = m.label or key end
         end
-        local text = layoutHint
+        local text = kit:OnMinimap() and (Loc["Drag a button out of the tray to keep it on your screen, drop another beside it to make a bar, or drop one on the tray to put it back. Drag a bar's box to move it."]
+            .. " " .. Loc["Bars and buttons on their own snap to the grid, the middle of the screen, the kit buttons and other bars; hold Shift to place them freely."]) or layoutHint
         if #names == 0 then
             bar.title:SetText((Loc["Editing %s's layout"]):format(kit.name))
         else
@@ -9504,6 +10384,7 @@ function Kit:RunSlash(msg)
     elseif cmd == "reset" then
         local d = cfg.defaults and cfg.defaults.point or C.BASE_DEFAULTS.point
         self.db.point = { d[1], d[2], d[3], d[4], "ui" } -- (starting spots are in screen units)
+        if self:OnMinimap() then self:ShowAs("screen") end
         if self.Dock and self.Dock.Undock then self.Dock.Undock(self.key) end
         self:ApplyPosition()
         self:Print(Loc["Kit moved back to its starting spot."])
@@ -9602,6 +10483,7 @@ function Kit:OnEvent(event, ...)
     elseif event == "PLAYER_REGEN_DISABLED" then
         GameTooltip:Hide()
         if self.editing then self:SetEdit(false) end -- (the layout is only edited out of combat)
+        if C.editDrag and C.editDrag.kit == self then C.StopEditDrag(true) end -- (v47: nor dragged out of the tray)
         if self:HidesInCombat() and not InCombatLockdown() then self.holder:Hide() end
         -- Combat is about to start (still allowed now): flyouts opened from
         -- here on, and any open already, close themselves once the mouse
@@ -9768,7 +10650,7 @@ function Kit:QkbCover(frame, command, mul)
         ov:EnableMouseWheel(true)
         ov:Hide()
         local hl = ov:CreateTexture(nil, "OVERLAY", nil, 7)
-        hl:SetTexture(self.media .. "glow_ring")
+        hl:SetTexture(self.media .. (frame.kcSoft and SOFT_ART.glow_ring or "glow_ring"))
         hl:SetBlendMode("ADD")
         hl:SetPoint("CENTER")
         hl:SetVertexColor(QKB_COLOR[1], QKB_COLOR[2], QKB_COLOR[3])
@@ -9968,6 +10850,17 @@ function Kit:Build()
     pcall(self.events.RegisterUnitEvent, self.events, "UNIT_POWER_UPDATE", unpack(units))
     -- (v43) Open at logout: open again once in the world (ReopenSoon).
     self.reopenDue = self.cdb.open and true or nil
+
+    -- (v47) Twice a second: on the minimap, follow it if it's moved or resized.
+    if cfg.onMinimap then
+        local follow = CreateFrame("Frame", nil, self.holder)
+        follow:SetScript("OnUpdate", function(f, elapsed)
+            f.acc = (f.acc or 0) + elapsed
+            if f.acc < 0.5 then return end
+            f.acc = 0
+            self:FollowMinimap()
+        end)
+    end
 
     -- Twice a second: anything the kit watches that raises no event.
     if cfg.Tick then
