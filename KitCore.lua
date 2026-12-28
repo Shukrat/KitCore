@@ -156,13 +156,17 @@ local addonName, ns = ...
 -- Also from v47, a kit with cfg.softSquare (and the art for it) has a Button
 -- shape choice: round, or a soft square (Shuklock's Unit Frames' shape) in
 -- the same gold rim. See "Button shape".
+--
+-- And a kit that can do without its kit button (cfg.noButton) switches by
+-- dragging too, with cfg.SetNoButton: its button dropped on the minimap
+-- becomes the icon, the icon pulled off is the button again.
 
 local VERSION = 47
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
 -- each change while VERSION stays put; back to 0 with a new VERSION.
-local BUILD = 1
+local BUILD = 2
 local C = _G.KitCore
 if C and ((C.version or 0) > VERSION or ((C.version or 0) == VERSION and (C.build or 0) >= BUILD)) then
     ns.Core = C
@@ -1026,6 +1030,10 @@ C.BASE_CHAR = {
 --                 that opens the window
 --   optionsOwn    (v45) a page of the kit's own in that window: see "A kit's
 --                 own page" by Kit:BuildOptions
+--   SetNoButton   (v47) fn(kit, on): store the answer noButton gives. With
+--                 it, the kit button dropped on the minimap turns into the
+--                 kit's minimap icon, and the icon pulled off the minimap is
+--                 the kit button again, where it's let go
 --   noButton      (v45) fn(kit) -> true while the kit has no kit button, just
 --                 its minimap icon: it never opens, isn't in the dock, and
 --                 only the slots on ownBars show (and reminders in the panel)
@@ -2045,7 +2053,7 @@ function Kit:BuildKit()
         self:CloseFlyouts()
         GameTooltip:Hide()
         if self:OnMinimap() then self:StartIconDrag() return end
-        if self.cfg.onMinimap then self:WatchMinimap(true) end
+        if self:CanMinimap() then self:WatchMinimap(true) end
         if self.Dock then self.Dock.DragStart(self.key) else
             b.moving = true
             b:StartMoving()
@@ -2081,7 +2089,7 @@ function Kit:BuildKit()
         if mini and cfg.MinimapShiftClick and cfg.minimapShiftHint then GameTooltip:AddLine(cfg.minimapShiftHint, 1, 1, 1) end
         if not self.db.locked then
             GameTooltip:AddLine(mini and Loc["Drag: round the minimap, or off it to have the kit on your screen"] or Loc["Drag: move"], 1, 1, 1)
-            if cfg.onMinimap and not mini then GameTooltip:AddLine(Loc["Drag it onto the minimap for just an icon"], 1, 1, 1) end
+            if self:CanMinimap() and not mini then GameTooltip:AddLine(Loc["Drag it onto the minimap for just an icon"], 1, 1, 1) end
         end
         GameTooltip:AddLine(Loc["Right-click: menu   Shift-right-click: settings"], 1, 1, 1)
         GameTooltip:Show()
@@ -4326,7 +4334,7 @@ function Kit:FinishCombatMove()
         kit:ClearAllPoints()
         kit:SetPoint("CENTER", UIParent, "BOTTOMLEFT", drop[1] / k, drop[2] / k)
     end
-    if self.cfg.onMinimap then -- (v47: dropped on the minimap in the fight, it goes on now)
+    if self:CanMinimap() then -- (v47: dropped on the minimap in the fight, it goes on now)
         local near, angle = self:MinimapNear(drop[1], drop[2])
         if near then self:SnapToMinimap(angle) return end
     end
@@ -5122,7 +5130,8 @@ function Kit:SetupMinimap()
             if self.cfg.MinimapTooltip then self.cfg.MinimapTooltip(self, tt) end
             tt:AddLine(Loc["Left-click: settings"], 1, 1, 1)
             tt:AddLine(Loc["Right-click: menu"], 1, 1, 1)
-            tt:AddLine(Loc["Drag: move around the minimap"], 1, 1, 1)
+            tt:AddLine(self:CanMinimap() and not self.db.locked and Loc["Drag: round the minimap, or off it to have the kit on your screen"]
+                or Loc["Drag: move around the minimap"], 1, 1, 1)
             return
         end
         tt:AddLine(Loc["Left-click: settings"], 1, 1, 1)
@@ -5133,6 +5142,7 @@ function Kit:SetupMinimap()
     self.minimap = dbi:GetMinimapButton(name)
     if plain then U.PlainMinimapArt(name)
     elseif art then U.StyleMinimapArt(name, art, self.media .. "glow_ring") end
+    self:WatchIcon()
     self:ApplyMinimap()
 end
 
@@ -7182,6 +7192,10 @@ function Kit:PaintZones()
     end
 end
 
+-- (The minimap: how near its edge a drop goes on it, how far a pull comes
+-- off; the icon's size and the tray's measures. See "On the minimap".)
+local MINI = { size = 32, near = 30, off = 60, per = 6, pad = 10, gap = 8 }
+
 ---------------------------------------------------------------------------
 -- Without the kit button (v45), for a kit with cfg.noButton
 --
@@ -7373,7 +7387,11 @@ function Kit:ApplyButtonMode()
     end
     if self:NoButton() then
         self.tucked, self.quiet = false, nil
-        self.db.minimapButton = true -- (it's all there is of the kit)
+        local db = self.db
+        if db.minimapWas == nil then db.minimapWas = db.minimapButton and true or false end
+        db.minimapButton = true -- (it's all there is of the kit)
+    elseif self.db.minimapWas ~= nil then
+        self.db.minimapButton, self.db.minimapWas = self.db.minimapWas, nil -- (as you had it with the kit button)
     end
     self.kit:SetShown(self:ButtonShown() and not self.tucked)
     self:Refresh(false)
@@ -7381,6 +7399,89 @@ function Kit:ApplyButtonMode()
     self:Refresh(false) -- (where the dock put it)
     self:ApplyMinimap()
     self:SettingsChanged()
+end
+
+-- Dragging between the two (v47, cfg.SetNoButton). The kit button dropped on
+-- the minimap comes here from SnapToMinimap; the icon pulled off it from
+-- WatchIcon. x, y: where the button goes (UIParent units from the screen's
+-- bottom left). Out of combat only.
+function Kit:DragToIcon(angle)
+    self.db.minimapIcon.minimapPos = angle or self.db.minimapIcon.minimapPos
+    self.cfg.SetNoButton(self, true)
+    self:ApplyButtonMode()
+    self:PlaceMinimap()
+    if self.optionsUI and self.optionsUI.frame:IsShown() then self:PaintOptions() end
+end
+
+function Kit:DragOffIcon(x, y)
+    if InCombatLockdown() or not self:NoButton() then return end
+    local D, db = self.Dock, self.db
+    if D and D.IsDocked and D.IsDocked(self.key) and D.Undock then D.Undock(self.key) end
+    -- (a kit that has only ever been the icon: pulled off, it isn't there any more)
+    if db.minimapWas == nil then db.minimapWas = false end
+    db.shown = true
+    self:SavePositionAt(x, y)
+    self.cfg.SetNoButton(self, false)
+    self:ApplyButtonMode()
+    self:ApplyPosition()
+    if self.optionsUI and self.optionsUI.frame:IsShown() then self:PaintOptions() end
+end
+
+-- The icon held: LibDBIcon moves it round the minimap; well off that, a copy
+-- of the kit button follows the mouse instead, and letting go there puts the
+-- button there. Watched from the press, since LibDBIcon sets its drag
+-- scripts afresh on every Refresh (a hook on those wouldn't last). An icon
+-- that a button-bag addon has taken off the minimap is left alone.
+function Kit:WatchIcon()
+    local b = self.minimap
+    if not (b and self.cfg.SetNoButton) or b.kcPull then return end
+    b.kcPull = true
+    local w = CreateFrame("Frame", nil, UIParent)
+    w:SetFrameStrata("TOOLTIP")
+    w:EnableMouse(false)
+    w.icon = w:CreateTexture(nil, "ARTWORK")
+    w.icon:SetAllPoints()
+    w:Hide()
+    local function Off(on)
+        if on == w.off then return end
+        w.off = on
+        w:SetAlpha(on and 0.85 or 0)
+        if on then w.was = b:GetAlpha() b:SetAlpha(0) elseif w.was then b:SetAlpha(w.was) w.was = nil end
+    end
+    w:SetScript("OnHide", function() Off(false) U.MinimapGlow(self, false) end)
+    w:SetScript("OnUpdate", function()
+        if InCombatLockdown() or not self:NoButton() then w:Hide() return end -- (a fight: it stays an icon)
+        local far = U.FromMinimap()
+        if not far then w:Hide() return end
+        if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then
+            local x, y = w.x, w.y
+            local off = w.off
+            w:Hide()
+            if off then
+                self.db.minimapIcon.minimapPos = w.from -- (not where the ring was nearest on the way out)
+                self:DragOffIcon(x, y)
+            end
+            return
+        end
+        Off(far > MINI.off)
+        U.MinimapGlow(self, w.off, false)
+        if not w.off then return end
+        local s = UIParent:GetEffectiveScale()
+        local x, y = GetCursorPosition()
+        w.x, w.y = x / s, y / s
+        w:ClearAllPoints()
+        w:SetPoint("CENTER", UIParent, "BOTTOMLEFT", w.x, w.y)
+    end)
+    b:HookScript("OnMouseDown", function(_, mouse)
+        if mouse ~= "LeftButton" or self.db.locked or InCombatLockdown() or not self:NoButton() then return end
+        if b:GetParent() ~= _G.Minimap then return end
+        local size = self.KIT * (self.db.scale or 1) * (self.db.kitSize or 1)
+        w:SetSize(size, size)
+        w.icon:SetTexture(self.kit.icon:GetTexture())
+        w.from, w.off = self.db.minimapIcon.minimapPos, nil
+        w:SetAlpha(0)
+        w:Show()
+    end)
 end
 
 -- The number on the minimap icon.
@@ -7431,10 +7532,16 @@ end
 -- their own (cdb.trayBars), started from the kit's bars and its pinned slots.
 ---------------------------------------------------------------------------
 
-local MINI = { size = 32, near = 30, off = 60, per = 6, pad = 10, gap = 8 }
 
 function Kit:OnMinimap()
     return self.cfg.onMinimap and self.db and self.db.onMinimap and _G.Minimap and true or false
+end
+
+-- Whether its button can be dragged onto the minimap: to sit there itself, or
+-- to give way to its icon (a kit that can do without a button).
+function Kit:CanMinimap()
+    if not _G.Minimap then return false end
+    return (self.cfg.onMinimap or (self.cfg.SetNoButton and self.minimap)) and true or false
 end
 
 -- The kit button's scale, wherever it is.
@@ -7556,7 +7663,7 @@ function Kit:MinimapChanged()
 end
 
 function Kit:SnapToMinimap(angle)
-    if InCombatLockdown() or not (self.cfg.onMinimap and _G.Minimap) then return end
+    if InCombatLockdown() or not self:CanMinimap() then return end
     if self.editing then self:SetEdit(false) end
     if self.open then self:SetOpen(false) end
     local D, point = self.Dock, self.db.point
@@ -7567,6 +7674,7 @@ function Kit:SnapToMinimap(angle)
     end
     if D and D.IsDocked and D.IsDocked(self.key) and D.Undock then D.Undock(self.key) end
     self.db.point = point -- (where it goes back to: its spot before this drag)
+    if not self.cfg.onMinimap then self:DragToIcon(angle) return end
     self.db.onMinimap = { angle = angle or 215 }
     self:MinimapChanged()
 end
