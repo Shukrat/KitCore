@@ -161,12 +161,12 @@ local addonName, ns = ...
 -- dragging too, with cfg.SetNoButton: its button dropped on the minimap
 -- becomes the icon, the icon pulled off is the button again.
 
-local VERSION = 47
+local VERSION = 48
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
 -- each change while VERSION stays put; back to 0 with a new VERSION.
-local BUILD = 7
+local BUILD = 1
 local C = _G.KitCore
 if C and ((C.version or 0) > VERSION or ((C.version or 0) == VERSION and (C.build or 0) >= BUILD)) then
     ns.Core = C
@@ -409,7 +409,11 @@ do
         Loc["Kits docked together on the pin."] = "套件已一起停靠到停靠点。"
         Loc["Docking needs another kit installed."] = "停靠需要安装另一个套件。"
         Loc["%s face up | down | left | right   (now %s)"] = "%s face up | down | left | right   （当前 %s）"
-        Loc["Kit moved back to its starting spot."] = "套件已回到初始位置。"
+        Loc["Kit moved to the middle of the screen."] = "套件已移到屏幕中央。"
+        Loc["%s find - lost the kit? puts it in the middle of the screen"] = "%s find - 找不到套件？把它放到屏幕中央"
+        Loc["Lost the kit?"] = "找不到套件？"
+        Loc["Bring it back"] = "找回来"
+        Loc["Puts the kit in the middle of the screen, wherever it's got to: off the screen, tucked in an edge, on the minimap or hidden. Your buttons and settings stay as they are."] = "无论套件在哪里（屏幕外、收在屏幕边缘、在小地图上或已隐藏），都把它放到屏幕中央。你的按钮和设置保持不变。"
         Loc["Minimap button shown."] = "小地图按钮已显示。"
         Loc["Minimap button hidden. %s minimap brings it back."] = "小地图按钮已隐藏。%s minimap 可恢复。"
         Loc["Unknown command. %s help lists them."] = "未知命令。%s help 可列出命令。"
@@ -655,7 +659,11 @@ do
         Loc["Kits docked together on the pin."] = "套件已一起停靠到停靠點。"
         Loc["Docking needs another kit installed."] = "停靠需要安裝另一個套件。"
         Loc["%s face up | down | left | right   (now %s)"] = "%s face up | down | left | right   （當前 %s）"
-        Loc["Kit moved back to its starting spot."] = "套件已回到初始位置。"
+        Loc["Kit moved to the middle of the screen."] = "套件已移到螢幕中央。"
+        Loc["%s find - lost the kit? puts it in the middle of the screen"] = "%s find - 找不到套件？把它放到螢幕中央"
+        Loc["Lost the kit?"] = "找不到套件？"
+        Loc["Bring it back"] = "找回來"
+        Loc["Puts the kit in the middle of the screen, wherever it's got to: off the screen, tucked in an edge, on the minimap or hidden. Your buttons and settings stay as they are."] = "無論套件在哪裡（螢幕外、收在螢幕邊緣、在小地圖上或已隱藏），都把它放到螢幕中央。你的按鈕和設定保持不變。"
         Loc["Minimap button shown."] = "小地圖按鈕已顯示。"
         Loc["Minimap button hidden. %s minimap brings it back."] = "小地圖按鈕已隱藏。%s minimap 可恢復。"
         Loc["Unknown command. %s help lists them."] = "未知指令。%s help 可列出指令。"
@@ -5230,6 +5238,9 @@ function Kit:SettingsList(S)
             function() return self:OnMinimap() and "minimap" or "screen" end,
             function(v) self:ShowAs(v) end)
     end
+    S.Button(Loc["Lost the kit?"], Loc["Bring it back"],
+        Loc["Puts the kit in the middle of the screen, wherever it's got to: off the screen, tucked in an edge, on the minimap or hidden. Your buttons and settings stay as they are."],
+        function() self:FindKit() end)
     if cfg.GeneralSettings then cfg.GeneralSettings(self, S) end
     if cfg.mute and cfg.mute ~= "own" then
         S.Subheader(Loc["Reminders"])
@@ -7758,6 +7769,21 @@ function Kit:ShowAs(where)
     if InCombatLockdown() then self:Print(Loc["That can only change out of combat."], true) return end
     if where == "minimap" and not self:OnMinimap() then self:SnapToMinimap(215)
     elseif where ~= "minimap" then self:LeaveMinimap() end
+end
+
+-- (v48) A lost kit, back in the middle of the screen where it can't be missed:
+-- shown if it was hidden, off the minimap, the pin, a screen edge or its box.
+-- Only the kit's own spot changes, nothing else. The slash command's find, and
+-- a button on the General page.
+function Kit:FindKit()
+    if InCombatLockdown() then self:Print(Loc["That can only change out of combat."], true) return end
+    self.db.point = { "CENTER", "CENTER", 0, 0, "ui" }
+    if self:OnMinimap() then self:ShowAs("screen") end
+    if self.Dock and self.Dock.Undock then self.Dock.Undock(self.key) end
+    self:ApplyPosition()
+    if self.db.shown == false then self:SetShownKit(true) end
+    self:Print(Loc["Kit moved to the middle of the screen."], true)
+    self:SettingsChanged()
 end
 
 -- A button onto the screen (the first bar in the tray's set, or a new one), or
@@ -10407,7 +10433,8 @@ function Kit:RunSlash(msg)
     if cmd == "" or cmd == "options" or cmd == "settings" then
         self:OpenSettings()
     elseif cmd == "help" then
-        self:Print((Loc["%s - settings"]):format(slash) .. "   " .. slash .. " lock | unlock | show | hide | reset")
+        self:Print((Loc["%s - settings"]):format(slash) .. "   " .. slash .. " lock | unlock | show | hide")
+        self:Print((Loc["%s find - lost the kit? puts it in the middle of the screen"]):format(slash))
         self:Print((Loc["%s minimap - show or hide the minimap button"]):format(slash))
         self:Print((Loc["%s face up | down | left | right - which way the layout points"]):format(slash))
         self:Print((Loc["%s move - move everything: the reminder panel and the kits' timers and bars, all at once"]):format(slash))
@@ -10445,13 +10472,8 @@ function Kit:RunSlash(msg)
         if (rest or ""):lower():match("^reset") then self:ResetLayout() else self:ToggleEdit() end
     elseif cmd == "flip" and self.Dock and not cfg.edgesOnly then
         self.Dock.Flip()
-    elseif cmd == "reset" then
-        local d = cfg.defaults and cfg.defaults.point or C.BASE_DEFAULTS.point
-        self.db.point = { d[1], d[2], d[3], d[4], "ui" } -- (starting spots are in screen units)
-        if self:OnMinimap() then self:ShowAs("screen") end
-        if self.Dock and self.Dock.Undock then self.Dock.Undock(self.key) end
-        self:ApplyPosition()
-        self:Print(Loc["Kit moved back to its starting spot."])
+    elseif cmd == "find" or cmd == "reset" then -- (reset: its name before v48)
+        self:FindKit()
     elseif cmd == "minimap" then
         self.db.minimapButton = not self.db.minimapButton
         self:ApplyMinimap()
