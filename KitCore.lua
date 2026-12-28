@@ -166,7 +166,7 @@ local VERSION = 47
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
 -- each change while VERSION stays put; back to 0 with a new VERSION.
-local BUILD = 2
+local BUILD = 3
 local C = _G.KitCore
 if C and ((C.version or 0) > VERSION or ((C.version or 0) == VERSION and (C.build or 0) >= BUILD)) then
     ns.Core = C
@@ -7193,8 +7193,10 @@ function Kit:PaintZones()
 end
 
 -- (The minimap: how near its edge a drop goes on it, how far a pull comes
--- off; the icon's size and the tray's measures. See "On the minimap".)
-local MINI = { size = 32, near = 30, off = 60, per = 6, pad = 10, gap = 8 }
+-- off; the icon's size and the tray's measures. The size is in the minimap's
+-- own units, as its other buttons are: at 29 the kit's rim is as wide as the
+-- gold ring they have, 26 to 27 across. See "On the minimap".)
+local MINI = { size = 29, near = 30, off = 60, per = 6, pad = 10, gap = 8 }
 
 ---------------------------------------------------------------------------
 -- Without the kit button (v45), for a kit with cfg.noButton
@@ -7546,7 +7548,7 @@ end
 
 -- The kit button's scale, wherever it is.
 function Kit:ButtonScale()
-    if self:OnMinimap() then return MINI.size / self.KIT end
+    if self:OnMinimap() then return MINI.size * (self.miniK or U.MinimapScale()) / self.KIT end
     return self.db.scale * (self.db.kitSize or 1)
 end
 
@@ -7557,6 +7559,14 @@ function Kit:IconRatio()
     return (self.db.scale or 1) / self:ButtonScale()
 end
 
+-- The minimap's scale against the screen's: its other buttons hang on it, so
+-- they grow and shrink with it, and the icon has to do the same itself.
+function U.MinimapScale()
+    local m = _G.Minimap
+    local k = m and m.GetEffectiveScale and m:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    return k and k > 0 and k or 1
+end
+
 -- The minimap: its middle, half-width and shape, in UIParent units from the
 -- screen's bottom left.
 function U.MinimapBox()
@@ -7564,7 +7574,7 @@ function U.MinimapBox()
     if not (m and m.GetCenter) then return nil end
     local x, y = m:GetCenter()
     if not x then return nil end
-    local k = m:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local k = U.MinimapScale()
     local shape = GetMinimapShape and GetMinimapShape() or "ROUND"
     return x * k, y * k, m:GetWidth() * k / 2, shape == "SQUARE"
 end
@@ -7596,10 +7606,11 @@ function Kit:MinimapSpot()
     local mx, my, half, square = U.MinimapBox()
     if not mx then return nil end
     local a = math.rad(self.db.onMinimap.angle or 215)
-    local r = half + 5
+    local k = U.MinimapScale()
+    local r = half + 5 * k
     local x, y = math.cos(a), math.sin(a)
     if square then
-        local diag = math.sqrt(2 * r * r) - 10
+        local diag = math.sqrt(2 * r * r) - 10 * k
         x, y = math.max(-r, math.min(x * diag, r)), math.max(-r, math.min(y * diag, r))
     else
         x, y = x * r, y * r
@@ -7612,6 +7623,7 @@ function Kit:PlaceOnMinimap()
     local x, y = self:MinimapSpot()
     if not x then return end -- (no minimap to measure yet: FollowMinimap has it soon)
     local kit = self.kit
+    self.miniK = U.MinimapScale() -- (kept: the scale the icon really has, should the minimap's change in a fight)
     kit:SetScale(self:ButtonScale())
     local k = kit:GetEffectiveScale() / UIParent:GetEffectiveScale()
     kit:ClearAllPoints()
@@ -7622,7 +7634,8 @@ end
 function Kit:FollowMinimap()
     if not self:OnMinimap() or InCombatLockdown() or self.iconDrag then return end
     local x, y = self:MinimapSpot()
-    if not x or (self.miniX and math.abs(x - self.miniX) < 0.5 and math.abs(y - self.miniY) < 0.5) then return end
+    if not x or (self.miniX and math.abs(x - self.miniX) < 0.5 and math.abs(y - self.miniY) < 0.5
+        and math.abs(U.MinimapScale() - (self.miniK or 0)) < 0.005) then return end
     self:PlaceOnMinimap()
     self:Refresh(false) -- (the tray may open the other way from there)
 end
@@ -7637,7 +7650,7 @@ end
 -- Everything that changes as the kit goes onto the minimap or comes off it.
 -- Out of combat only.
 function Kit:MinimapChanged()
-    self.miniX, self.miniY = nil, nil
+    self.miniX, self.miniY, self.miniK = nil, nil, nil
     if self:OnMinimap() and self.cfg.bars and not self.cdb.trayBars then
         -- The first time: the bars you have, and your pinned buttons on one more.
         local bars = self:BarsWithout(self.cdb.bars, nil)
