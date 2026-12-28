@@ -166,7 +166,7 @@ local VERSION = 47
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
 -- each change while VERSION stays put; back to 0 with a new VERSION.
-local BUILD = 5
+local BUILD = 6
 local C = _G.KitCore
 if C and ((C.version or 0) > VERSION or ((C.version or 0) == VERSION and (C.build or 0) >= BUILD)) then
     ns.Core = C
@@ -3225,9 +3225,12 @@ end
 function Kit:PaintFade()
     for _, btn in pairs(self.slots) do self:FadeSlot(btn) end
     local a = self:FadeNow()
-    self.kit:SetAlpha((1 + a) / 2)
     local fly = self.flyOpen
-    if fly and fly:IsShown() then self.kit:SetAlpha(0.4) end
+    -- (on the minimap it's an icon among the others: always at full, with a
+    -- drawer open too, and at once if it was faded when it got there)
+    if self:OnMinimap() then self.kit:SetAlpha(1)
+    elseif fly and fly:IsShown() then self.kit:SetAlpha(0.4)
+    else self.kit:SetAlpha((1 + a) / 2) end
     if self.cfg.OnFade then self.cfg.OnFade(self, (self.fadeT or 0) > 0, a) end
 end
 
