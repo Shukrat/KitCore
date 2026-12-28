@@ -166,7 +166,7 @@ local VERSION = 47
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
 -- each change while VERSION stays put; back to 0 with a new VERSION.
-local BUILD = 4
+local BUILD = 5
 local C = _G.KitCore
 if C and ((C.version or 0) > VERSION or ((C.version or 0) == VERSION and (C.build or 0) >= BUILD)) then
     ns.Core = C
@@ -7679,21 +7679,23 @@ end
 
 -- One line in chat, once ever, that the kit button can go on the minimap: for
 -- people who had the kit before it could. One for all the kits together, said
--- by the first that can say it. db.minimapSaid: true once it's been said (or
+-- by the first that can say it (one whose button can be dragged right now if
+-- there is one). Said even with Chat messages off, or the kit pinned in place
+-- or hidden: it only ever comes up once. db.minimapSaid: true once it's been said (or
 -- wasn't needed, with a kit already there), kept in every kit's settings and
 -- in Kit Dock's, so a kit that learns this in a later update, or another
 -- class's kit, stays quiet too; "new" on a kit installed with it already,
 -- which only keeps that kit from saying it.
 function C.MinimapNote()
-    local dock, said, by
+    local dock, said, by, ready
     for _, kit in ipairs(C.kits or {}) do
         local db = kit.db
         dock = dock or (kit.Dock and kit.Dock.DB and kit.Dock.DB()) or nil
         if db.minimapSaid == true or kit:OnMinimap() or (kit.cfg.SetNoButton and kit:NoButton()) then
             said = true
-        elseif not by and not db.minimapSaid and kit:CanMinimap() and kit:ButtonShown()
-            and not db.locked and db.chatNotices ~= false then
-            by = kit
+        elseif not ready and not db.minimapSaid and kit:CanMinimap() then
+            ready = kit:ButtonShown() and not db.locked
+            if ready or not by then by = kit end
         end
     end
     if dock and dock.minimapSaid then said = true end
@@ -7701,7 +7703,7 @@ function C.MinimapNote()
     for _, kit in ipairs(C.kits) do kit.db.minimapSaid = true end
     if dock then dock.minimapSaid = true end
     if not said then
-        by:Print(Loc["You can now drag the kit button onto your minimap to keep it there as a small icon. Drag it off to put it back."])
+        by:Print(Loc["You can now drag the kit button onto your minimap to keep it there as a small icon. Drag it off to put it back."], true)
     end
 end
 
