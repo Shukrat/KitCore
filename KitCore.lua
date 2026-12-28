@@ -161,12 +161,16 @@ local addonName, ns = ...
 -- dragging too, with cfg.SetNoButton: its button dropped on the minimap
 -- becomes the icon, the icon pulled off is the button again.
 
-local VERSION = 47
+--
+-- From v48 the tray on the minimap closes once you use one of its buttons, or
+-- a choice from a drawer, in combat too (db.trayClose). See USE_PRE.
+
+local VERSION = 48
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
 -- each change while VERSION stays put; back to 0 with a new VERSION.
-local BUILD = 7
+local BUILD = 0
 local C = _G.KitCore
 if C and ((C.version or 0) > VERSION or ((C.version or 0) == VERSION and (C.build or 0) >= BUILD)) then
     ns.Core = C
@@ -267,6 +271,8 @@ do
         Loc["The line between the buttons round the kit and the row under it. Turn off to hide it; the buttons stay where they are. It still shows while you edit the layout, to drop buttons under it."] = "套件周围的按钮与下方一排按钮之间的分隔线。关闭即可隐藏，按钮位置不变。编辑布局时仍会显示，方便把按钮拖到线下。"
         Loc["The kit closes on its own a while after you open it. The time starts again whenever the mouse is on the kit or a drawer is open, so it won't close while you're using it. In combat it closes as the fight ends."] = "套件打开一段时间后会自动关闭。只要鼠标在套件上或有弹出栏打开，计时就会重新开始，所以使用时不会关闭。战斗中则在战斗结束时关闭。"
         Loc["Close after"] = "关闭延迟"
+        Loc["Close after using a button"] = "使用按钮后关闭"
+        Loc["On the minimap, the kit's buttons go away once you use one, in combat too. Turn off to keep them out until you click the icon again."] = "套件在小地图上时，使用任意一个按钮后按钮就会收起，战斗中也一样。关闭此项后，按钮会一直显示，直到你再次点击图标。"
         Loc["How long the kit stays open (after the mouse last left it) before it closes by itself."] = "（鼠标离开后）套件保持打开多久才自动关闭。"
         Loc["How faded"] = "淡出程度"
         Loc["How see-through the kit's slots get when it fades: 0% is gone until you mouse over. The kit button fades half as much, so you can still find it."] = "淡出时套件栏位的透明程度：0% 表示完全消失，直到鼠标移上去。套件按钮只淡出一半，方便你找到它。"
@@ -513,6 +519,8 @@ do
         Loc["The line between the buttons round the kit and the row under it. Turn off to hide it; the buttons stay where they are. It still shows while you edit the layout, to drop buttons under it."] = "套件周圍的按鈕與下方一排按鈕之間的分隔線。關閉即可隱藏，按鈕位置不變。編輯佈局時仍會顯示，方便把按鈕拖到線下。"
         Loc["The kit closes on its own a while after you open it. The time starts again whenever the mouse is on the kit or a drawer is open, so it won't close while you're using it. In combat it closes as the fight ends."] = "套件開啟一段時間後會自動關閉。只要滑鼠在套件上或有彈出欄開啟，計時就會重新開始，所以使用時不會關閉。戰鬥中則在戰鬥結束時關閉。"
         Loc["Close after"] = "關閉延遲"
+        Loc["Close after using a button"] = "使用按鈕後關閉"
+        Loc["On the minimap, the kit's buttons go away once you use one, in combat too. Turn off to keep them out until you click the icon again."] = "套件在小地圖上時，使用任意一個按鈕後按鈕就會收起，戰鬥中也一樣。關閉此項後，按鈕會一直顯示，直到你再次點擊圖示。"
         Loc["How long the kit stays open (after the mouse last left it) before it closes by itself."] = "（滑鼠離開後）套件保持開啟多久才自動關閉。"
         Loc["How faded"] = "淡出程度"
         Loc["How see-through the kit's slots get when it fades: 0% is gone until you mouse over. The kit button fades half as much, so you can still find it."] = "淡出時套件欄位的透明程度：0% 表示完全消失，直到滑鼠移上去。套件按鈕只淡出一半，方便你找到它。"
@@ -893,6 +901,7 @@ C.BASE_DEFAULTS = {
     fadeOpenAfter = 5,     -- how long, in seconds
     fadeAmount = 0.4,      -- how visible the slots stay when faded (the kit button stays halfway to full)
     autoClose = false,     -- close the open kit by itself (v40)
+    trayClose = true,      -- on the minimap, the tray closes once you use one of its buttons (v48)
     autoCloseAfter = 10,   -- seconds, counted from when the mouse last left the kit
     muteResting = false,   -- no reminders while resting, an inn or a city (v40, kits with cfg.mute)
     showLine = true,       -- false: the divider's art goes see-through (v40; still shown while editing the layout)
@@ -2296,6 +2305,58 @@ local CHOICE_POST = [[
     end
 ]]
 
+-- (v48) On the minimap, a button in the open tray used, or a choice in one of
+-- its drawers: the tray closes. In combat this does it, after the click has
+-- done its action; out of combat the kit closes the usual way (TrayUsed).
+-- "kctray" on the kit button is 1 while it should (see PushMoveInfo).
+-- Buttons on bars don't count, nor does a click that only opens a drawer,
+-- picks without casting, or sends the button out of the tray.
+local USE_PRE = [[
+    if down then return end
+    local kit = owner:GetFrameRef("kcbtn")
+    if not kit or kit:GetAttribute("kctray") ~= 1 or kit:GetAttribute("kcisopen") ~= 1 then return end
+    if kit:GetAttribute("state-kcincombat") ~= "yes" or kit:GetAttribute("kcready") ~= 1 then return end
+    local slot = self:GetFrameRef("kcslot") or self
+    if slot:GetAttribute("kcbar") == 1 then return end
+    local t = self:GetAttribute("type")
+    if button == "RightButton" then
+        if IsShiftKeyDown() or self:GetAttribute("kcflymode") then return end
+        t = self:GetAttribute("type2") or t
+    elseif self:GetAttribute("kcflymode") == "left" then
+        return
+    end
+    if t == "spell" or t == "item" or t == "macro" then return nil, "used" end
+]]
+local USE_POST = [[
+    if message ~= "used" then return end
+    local kit = owner:GetFrameRef("kcbtn")
+]] .. TOGGLE_BODY
+
+-- The same, after the click (PostClick): out of combat it closes the kit; in
+-- combat the snippet has, and this catches the kit up.
+function Kit:TrayUsed(b, mouse, down, slotBtn)
+    if down or not self.open or not self:OnMinimap() or not self.db.trayClose or self.editing or self.qkbOpen then return end
+    if InCombatLockdown() then
+        if self.kit:GetAttribute("kcisopen") ~= 1 then self:CombatToggled() end
+        return
+    end
+    if slotBtn.kcBar then return end
+    local t, mode = b:GetAttribute("type"), b:GetAttribute("kcflymode")
+    if mouse == "RightButton" then
+        if IsShiftKeyDown() or mode then return end
+        t = b:GetAttribute("type2") or t
+    elseif mode == "left" then
+        return
+    end
+    if t == "spell" or t == "item" or t == "macro" then self:SetOpen(false) end
+end
+
+function Kit:WatchUse(b, slotBtn)
+    if not self.cfg.onMinimap then return end
+    if not self.noSecureToggle then pcall(SecureHandlerWrapScript, b, "OnClick", self.header, USE_PRE, USE_POST) end
+    b:HookScript("PostClick", function(f, mouse, down) self:TrayUsed(f, mouse, down, slotBtn) end)
+end
+
 function Kit:CreateSlot(slot)
     local btn = self:MakeItemButton(self.prefix .. "Slot_" .. slot.key, self.holder, true)
     btn:SetFrameStrata("MEDIUM")
@@ -2353,6 +2414,7 @@ function Kit:CreateSlot(slot)
 
     if slot.sub then self:AddSub(btn, slot.sub) end
     if slot.Choices then self:AddFlyout(btn) end
+    self:WatchUse(btn, btn)
 
     self:HoverTip(btn, function(b) self:SlotTooltip(b) end)
     btn:HookScript("OnAttributeChanged", function(b, name, value)
@@ -2683,6 +2745,7 @@ function Kit:FlyButton(fly, i)
     b:SetFrameLevel(fly.panel:GetFrameLevel() + 2)
     SecureHandlerWrapScript(b, "OnClick", self.header, CHOICE_PRE, CHOICE_POST)
     SecureHandlerSetFrameRef(b, "kcslot", fly.slotBtn)
+    self:WatchUse(b, fly.slotBtn)
     b:SetAttribute("_kcpick", function(btn)
         if self:Debounced() and btn.choice then self:Pick(fly.slotBtn, btn.choice.pick) end
     end)
@@ -4160,6 +4223,7 @@ function Kit:PushMoveInfo()
     if InCombatLockdown() then return end
     local kit = self.kit
     kit:SetAttribute("kcmovable", self:CanSecureMove() and 1 or 0)
+    kit:SetAttribute("kctray", (self:OnMinimap() and self.db.trayClose) and 1 or 0)
     kit:SetAttribute("kcshift", (self:OnMinimap() and self.cfg.MinimapShiftClick) and 1 or 0)
     local hs = self.holder:GetEffectiveScale()
     kit:SetAttribute("kcks", hs > 0 and kit:GetEffectiveScale() / hs or 1)
@@ -5236,6 +5300,12 @@ function Kit:SettingsList(S)
         self:MuteSetting(S)
     end
     S.Subheader(Loc["Closing"], cfg.noButton and orb or nil)
+    if cfg.onMinimap then
+        S.Checkbox(db, "trayClose", Loc["Close after using a button"],
+            Loc["On the minimap, the kit's buttons go away once you use one, in combat too. Turn off to keep them out until you click the icon again."],
+            true, refresh)
+        if S.Only then S.Only(function() return self:OnMinimap() end) end
+    end
     S.Checkbox(db, "autoClose", Loc["Close the kit by itself"],
         Loc["The kit closes on its own a while after you open it. The time starts again whenever the mouse is on the kit or a drawer is open, so it won't close while you're using it. In combat it closes as the fight ends."],
         false, function() self:ArmOpenFade() end)
