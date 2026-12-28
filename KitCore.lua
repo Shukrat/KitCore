@@ -166,7 +166,7 @@ local VERSION = 48
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
 -- each change while VERSION stays put; back to 0 with a new VERSION.
-local BUILD = 0
+local BUILD = 1
 local C = _G.KitCore
 if C and ((C.version or 0) > VERSION or ((C.version or 0) == VERSION and (C.build or 0) >= BUILD)) then
     ns.Core = C
@@ -410,7 +410,7 @@ do
         Loc["Docking needs another kit installed."] = "停靠需要安装另一个套件。"
         Loc["%s face up | down | left | right   (now %s)"] = "%s face up | down | left | right   （当前 %s）"
         Loc["Kit moved to the middle of the screen."] = "套件已移到屏幕中央。"
-        Loc["%s reset - lost the kit? puts it in the middle of the screen"] = "%s reset - 找不到套件？把它放到屏幕中央"
+        Loc["%s find - lost the kit? puts it in the middle of the screen"] = "%s find - 找不到套件？把它放到屏幕中央"
         Loc["Lost the kit?"] = "找不到套件？"
         Loc["Bring it back"] = "找回来"
         Loc["Puts the kit in the middle of the screen, wherever it's got to: off the screen, tucked in an edge, on the minimap or hidden. Your buttons and settings stay as they are."] = "无论套件在哪里（屏幕外、收在屏幕边缘、在小地图上或已隐藏），都把它放到屏幕中央。你的按钮和设置保持不变。"
@@ -660,7 +660,7 @@ do
         Loc["Docking needs another kit installed."] = "停靠需要安裝另一個套件。"
         Loc["%s face up | down | left | right   (now %s)"] = "%s face up | down | left | right   （當前 %s）"
         Loc["Kit moved to the middle of the screen."] = "套件已移到螢幕中央。"
-        Loc["%s reset - lost the kit? puts it in the middle of the screen"] = "%s reset - 找不到套件？把它放到螢幕中央"
+        Loc["%s find - lost the kit? puts it in the middle of the screen"] = "%s find - 找不到套件？把它放到螢幕中央"
         Loc["Lost the kit?"] = "找不到套件？"
         Loc["Bring it back"] = "找回來"
         Loc["Puts the kit in the middle of the screen, wherever it's got to: off the screen, tucked in an edge, on the minimap or hidden. Your buttons and settings stay as they are."] = "無論套件在哪裡（螢幕外、收在螢幕邊緣、在小地圖上或已隱藏），都把它放到螢幕中央。你的按鈕和設定保持不變。"
@@ -5240,7 +5240,7 @@ function Kit:SettingsList(S)
     end
     S.Button(Loc["Lost the kit?"], Loc["Bring it back"],
         Loc["Puts the kit in the middle of the screen, wherever it's got to: off the screen, tucked in an edge, on the minimap or hidden. Your buttons and settings stay as they are."],
-        function() self:ResetPosition() end)
+        function() self:FindKit() end)
     if cfg.GeneralSettings then cfg.GeneralSettings(self, S) end
     if cfg.mute and cfg.mute ~= "own" then
         S.Subheader(Loc["Reminders"])
@@ -7773,8 +7773,9 @@ end
 
 -- (v48) A lost kit, back in the middle of the screen where it can't be missed:
 -- shown if it was hidden, off the minimap, the pin, a screen edge or its box.
--- The slash command's reset, and a button on the General page.
-function Kit:ResetPosition()
+-- Only the kit's own spot changes, nothing else. The slash command's find, and
+-- a button on the General page.
+function Kit:FindKit()
     if InCombatLockdown() then self:Print(Loc["That can only change out of combat."], true) return end
     self.db.point = { "CENTER", "CENTER", 0, 0, "ui" }
     if self:OnMinimap() then self:ShowAs("screen") end
@@ -10433,7 +10434,7 @@ function Kit:RunSlash(msg)
         self:OpenSettings()
     elseif cmd == "help" then
         self:Print((Loc["%s - settings"]):format(slash) .. "   " .. slash .. " lock | unlock | show | hide")
-        self:Print((Loc["%s reset - lost the kit? puts it in the middle of the screen"]):format(slash))
+        self:Print((Loc["%s find - lost the kit? puts it in the middle of the screen"]):format(slash))
         self:Print((Loc["%s minimap - show or hide the minimap button"]):format(slash))
         self:Print((Loc["%s face up | down | left | right - which way the layout points"]):format(slash))
         self:Print((Loc["%s move - move everything: the reminder panel and the kits' timers and bars, all at once"]):format(slash))
@@ -10471,8 +10472,8 @@ function Kit:RunSlash(msg)
         if (rest or ""):lower():match("^reset") then self:ResetLayout() else self:ToggleEdit() end
     elseif cmd == "flip" and self.Dock and not cfg.edgesOnly then
         self.Dock.Flip()
-    elseif cmd == "reset" then
-        self:ResetPosition()
+    elseif cmd == "find" or cmd == "reset" then -- (reset: its name before v48)
+        self:FindKit()
     elseif cmd == "minimap" then
         self.db.minimapButton = not self.db.minimapButton
         self:ApplyMinimap()
