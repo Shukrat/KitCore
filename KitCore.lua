@@ -166,7 +166,7 @@ local VERSION = 47
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
 -- each change while VERSION stays put; back to 0 with a new VERSION.
-local BUILD = 3
+local BUILD = 4
 local C = _G.KitCore
 if C and ((C.version or 0) > VERSION or ((C.version or 0) == VERSION and (C.build or 0) >= BUILD)) then
     ns.Core = C
@@ -418,6 +418,7 @@ do
         Loc["Press a key to bind."] = "按下一个键进行绑定。"
         Loc["Drag: round the minimap, or off it to have the kit on your screen"] = "拖动：沿小地图移动，拖离小地图则把套件放回屏幕上"
         Loc["Drag it onto the minimap for just an icon"] = "拖到小地图上，只显示一个图标"
+        Loc["You can now drag the kit button onto your minimap to keep it there as a small icon. Drag it off to put it back."] = "现在可以把套件按钮拖到小地图上，变成一个小图标。拖离小地图即可恢复。"
         Loc["Shift-right-click: back in the tray"] = "Shift+右键点击：放回托盘"
         Loc["Drag it out to keep it on your screen"] = "拖出来，让它一直显示在屏幕上"
         Loc["Drag a button out to keep it on your screen"] = "把按钮拖出来，让它一直显示在屏幕上"
@@ -663,6 +664,7 @@ do
         Loc["Press a key to bind."] = "按下一個鍵進行綁定。"
         Loc["Drag: round the minimap, or off it to have the kit on your screen"] = "拖曳：沿小地圖移動，拖離小地圖則把套件放回螢幕上"
         Loc["Drag it onto the minimap for just an icon"] = "拖到小地圖上，只顯示一個圖示"
+        Loc["You can now drag the kit button onto your minimap to keep it there as a small icon. Drag it off to put it back."] = "現在可以把套件按鈕拖到小地圖上，變成一個小圖示。拖離小地圖即可恢復。"
         Loc["Shift-right-click: back in the tray"] = "Shift+右鍵點擊：放回托盤"
         Loc["Drag it out to keep it on your screen"] = "拖出來，讓它一直顯示在螢幕上"
         Loc["Drag a button out to keep it on your screen"] = "把按鈕拖出來，讓它一直顯示在螢幕上"
@@ -7675,6 +7677,34 @@ function Kit:MinimapChanged()
     if self.optionsUI and self.optionsUI.frame:IsShown() then self:PaintOptions() end
 end
 
+-- One line in chat, once ever, that the kit button can go on the minimap: for
+-- people who had the kit before it could. One for all the kits together, said
+-- by the first that can say it. db.minimapSaid: true once it's been said (or
+-- wasn't needed, with a kit already there), kept in every kit's settings and
+-- in Kit Dock's, so a kit that learns this in a later update, or another
+-- class's kit, stays quiet too; "new" on a kit installed with it already,
+-- which only keeps that kit from saying it.
+function C.MinimapNote()
+    local dock, said, by
+    for _, kit in ipairs(C.kits or {}) do
+        local db = kit.db
+        dock = dock or (kit.Dock and kit.Dock.DB and kit.Dock.DB()) or nil
+        if db.minimapSaid == true or kit:OnMinimap() or (kit.cfg.SetNoButton and kit:NoButton()) then
+            said = true
+        elseif not by and not db.minimapSaid and kit:CanMinimap() and kit:ButtonShown()
+            and not db.locked and db.chatNotices ~= false then
+            by = kit
+        end
+    end
+    if dock and dock.minimapSaid then said = true end
+    if not said and not by then return end
+    for _, kit in ipairs(C.kits) do kit.db.minimapSaid = true end
+    if dock then dock.minimapSaid = true end
+    if not said then
+        by:Print(Loc["You can now drag the kit button onto your minimap to keep it there as a small icon. Drag it off to put it back."])
+    end
+end
+
 function Kit:SnapToMinimap(angle)
     if InCombatLockdown() or not self:CanMinimap() then return end
     if self.editing then self:SetEdit(false) end
@@ -10428,6 +10458,8 @@ function Kit:OnEvent(event, ...)
         if ... ~= cfg.addon then return end
         local db = _G[cfg.db] or {}
         local cdb = _G[cfg.charDb] or {}
+        -- (v47) New here, with the minimap from the start: nothing to announce.
+        if not _G[cfg.db] and (cfg.onMinimap or cfg.SetNoButton) then db.minimapSaid = "new" end
         _G[cfg.db], _G[cfg.charDb] = db, cdb
         if cfg.defaults then U.ApplyDefaults(db, cfg.defaults) end
         U.ApplyDefaults(db, C.BASE_DEFAULTS)
@@ -10863,6 +10895,12 @@ function Kit:Build()
     pcall(self.events.RegisterUnitEvent, self.events, "UNIT_POWER_UPDATE", unpack(units))
     -- (v43) Open at logout: open again once in the world (ReopenSoon).
     self.reopenDue = self.cdb.open and true or nil
+
+    -- (v47) Once for all the kits, after the login chatter: see C.MinimapNote.
+    if not C.minimapNoteDue and C_Timer then
+        C.minimapNoteDue = true
+        C_Timer.After(6, function() C.MinimapNote() end)
+    end
 
     -- (v47) Twice a second: on the minimap, follow it if it's moved or resized.
     if cfg.onMinimap then
