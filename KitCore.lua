@@ -160,13 +160,18 @@ local addonName, ns = ...
 -- And a kit that can do without its kit button (cfg.noButton) switches by
 -- dragging too, with cfg.SetNoButton: its button dropped on the minimap
 -- becomes the icon, the icon pulled off is the button again.
+--
+-- From v49 where a kit sits is each character's own: its spot on the screen,
+-- whether it's on the minimap, and (Kit Dock v31) the pin, the screen edges
+-- and the tuck boxes. Before, moving a kit on one character moved it on all
+-- of them. See Kit:SeedSpot.
 
 local VERSION = 49
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
 -- each change while VERSION stays put; back to 0 with a new VERSION.
-local BUILD = 2
+local BUILD = 3
 local C = _G.KitCore
 if C and ((C.version or 0) > VERSION or ((C.version or 0) == VERSION and (C.build or 0) >= BUILD)) then
     ns.Core = C
@@ -891,7 +896,7 @@ end)
 ---------------------------------------------------------------------------
 
 C.BASE_DEFAULTS = {
-    point = { "CENTER", "CENTER", 0, -160, "ui" },
+    point = { "CENTER", "CENTER", 0, -160, "ui" }, -- (where a character starts: its own is cdb.point, see Kit:SeedSpot)
     scale = 1,
     kitSize = 1,
     buttonSize = 1, -- the slots' buttons, in their places (1: as made)
@@ -4686,6 +4691,39 @@ end
 -- or away from its anchor instead of growing and shrinking where it stands.
 -- Spots saved before (no "ui" mark) are in the kit's own units; PlaceFree
 -- puts those back as they were and saves them again the new way.
+--
+-- (v49) It's each character's own: cdb.point, cdb.onMinimap for a kit on the
+-- minimap, cdb.ownBars for a kit's own bars (Kit Dock v31 does the same for
+-- the pin, edges and boxes). Before, it was shared by the account, under the
+-- same names in db. Those stay as they were, and each character already
+-- played with the kit starts from them, once. A character new to the kit
+-- starts at the kit's own spot. Asked for as the saved settings load and
+-- again as the kit is built, since an older copy of this file may have run
+-- the first.
+function Kit:SeedSpot()
+    local cfg, db, cdb = self.cfg, self.db, self.cdb
+    if cdb.point then return end
+    local function Copy(t)
+        if type(t) ~= "table" then return t end
+        local n = {}
+        U.ApplyDefaults(n, t)
+        return n
+    end
+    local from = self.newHere and (cfg.defaults or C.BASE_DEFAULTS) or db
+    cdb.point = Copy(from.point or C.BASE_DEFAULTS.point)
+    if not self.newHere then cdb.onMinimap, cdb.ownBars = Copy(db.onMinimap), Copy(db.ownBars) end
+    if cfg.SetNoButton then
+        cdb.minimapButton, cdb.minimapWas = db.minimapButton, db.minimapWas
+    end
+end
+
+-- Where minimapButton (its own icon shown) is kept: for a kit that's either
+-- its button or its icon (cfg.SetNoButton) it goes with which of the two this
+-- character has, so it's the character's too.
+function Kit:IconDB()
+    return self.cfg.SetNoButton and self.cdb or self.db
+end
+
 function Kit:SavePosition()
     if self:OnMinimap() then return end -- (the spot it goes back to is kept)
     local kit = self.kit
@@ -4703,7 +4741,7 @@ function Kit:SavePositionAt(x, y)
     local rel = (v .. h ~= "") and (v .. h) or "CENTER"
     local ax = h == "LEFT" and 0 or h == "RIGHT" and W or W / 2
     local ay = v == "BOTTOM" and 0 or v == "TOP" and H or H / 2
-    self.db.point = { "CENTER", rel, x - ax, y - ay, "ui" }
+    self.cdb.point = { "CENTER", rel, x - ax, y - ay, "ui" }
 end
 
 -- Pinned slots stay out while the kit is closed, anchored to its button, so
@@ -4764,7 +4802,7 @@ end
 -- This kit's own saved spot (when the dock isn't placing it).
 function Kit:PlaceFree()
     if self:OnMinimap() then self:PlaceOnMinimap() return end
-    local p = self.db.point
+    local p = self.cdb.point
     local kit = self.kit
     kit:ClearAllPoints()
     if p[5] == "ui" then
@@ -5108,7 +5146,7 @@ function Kit:ApplyMinimap()
     if not (dbi and self.minimap) then return end
     local shared = self.Dock and self.Dock.SharedMinimap and self.Dock.SharedMinimap()
     -- (v45: without its kit button the kit has its own icon, shared or not)
-    local show = self.db.minimapButton and (not shared or self:NoButton()) and not self:OnMinimap() and true or false
+    local show = self:IconDB().minimapButton and (not shared or self:NoButton()) and not self:OnMinimap() and true or false
     self.db.minimapIcon.hide = not show -- (button bags read this too)
     if show then dbi:Show(self.prefix) else dbi:Hide(self.prefix) end
 end
@@ -5221,7 +5259,7 @@ function Kit:SettingsList(S)
             true, refresh)
     end
     if cfg.onMinimap then Orb() end
-    S.Checkbox(db, "minimapButton", Loc["Minimap button"],
+    S.Checkbox(self:IconDB(), "minimapButton", Loc["Minimap button"],
         cfg.noButton and Loc["Left-click for these settings, drag to move it. Right-click opens the kit, or its menu while it's only the minimap icon."]
             or Loc["Left-click for these settings, right-click to open the kit, drag to move it."], true,
         function() self:ApplyMinimap() end)
@@ -7232,7 +7270,7 @@ local MINI = { size = 29, near = 30, off = 60, per = 6, pad = 10, gap = 8 }
 -- (kcBar) so everything a button on a bar does holds here too. A row is
 -- centred on its place, closes up round slots that aren't there, and wraps
 -- into more rows toward the middle of the screen. Their places and shapes
--- are in db.ownBars[key] = { x, y, dir, per }. Each is a piece of "Move
+-- are in cdb.ownBars[key] = { x, y, dir, per }. Each is a piece of "Move
 -- everything" too.
 --
 -- The kit button stays made but hidden, and Kit Dock sees the kit as hidden,
@@ -7252,7 +7290,7 @@ end
 
 -- A bar's saved place and shape.
 function Kit:OwnBarAt(bar)
-    local db = self.db
+    local db = self.cdb -- (v49: the character's, as where a kit button sits is)
     db.ownBars = db.ownBars or {}
     local at = db.ownBars[bar.key]
     if not at then
@@ -7413,11 +7451,12 @@ function Kit:ApplyButtonMode()
     end
     if self:NoButton() then
         self.tucked, self.quiet = false, nil
-        local db = self.db
+        local db = self:IconDB()
         if db.minimapWas == nil then db.minimapWas = db.minimapButton and true or false end
         db.minimapButton = true -- (it's all there is of the kit)
-    elseif self.db.minimapWas ~= nil then
-        self.db.minimapButton, self.db.minimapWas = self.db.minimapWas, nil -- (as you had it with the kit button)
+    elseif self:IconDB().minimapWas ~= nil then
+        local db = self:IconDB()
+        db.minimapButton, db.minimapWas = db.minimapWas, nil -- (as you had it with the kit button)
     end
     self.kit:SetShown(self:ButtonShown() and not self.tucked)
     self:Refresh(false)
@@ -7444,7 +7483,8 @@ function Kit:DragOffIcon(x, y)
     local D, db = self.Dock, self.db
     if D and D.IsDocked and D.IsDocked(self.key) and D.Undock then D.Undock(self.key) end
     -- (a kit that has only ever been the icon: pulled off, it isn't there any more)
-    if db.minimapWas == nil then db.minimapWas = false end
+    local icon = self:IconDB()
+    if icon.minimapWas == nil then icon.minimapWas = false end
     db.shown = true
     self:SavePositionAt(x, y)
     self.cfg.SetNoButton(self, false)
@@ -7542,8 +7582,8 @@ end
 -- let go. It's the same button all along, only small and put there, so
 -- everything it does carries on: it opens and closes the kit in combat too,
 -- which one of the minimap's own icons couldn't (they aren't secure).
--- db.onMinimap = { angle = degrees } while it's there, nil otherwise; its
--- spot on the screen stays in db.point for when it comes back.
+-- cdb.onMinimap = { angle = degrees } while it's there, nil otherwise; its
+-- spot on the screen stays in cdb.point for when it comes back.
 --
 -- It's placed by where the minimap is on the screen, never anchored to it: a
 -- frame a secure one is anchored to can't be moved in combat either, and the
@@ -7561,7 +7601,7 @@ end
 
 
 function Kit:OnMinimap()
-    return self.cfg.onMinimap and self.db and self.db.onMinimap and _G.Minimap and true or false
+    return self.cfg.onMinimap and self.cdb and self.cdb.onMinimap and _G.Minimap and true or false
 end
 
 -- Whether its button can be dragged onto the minimap: to sit there itself, or
@@ -7630,7 +7670,7 @@ end
 function Kit:MinimapSpot()
     local mx, my, half, square = U.MinimapBox()
     if not mx then return nil end
-    local a = math.rad(self.db.onMinimap.angle or 215)
+    local a = math.rad(self.cdb.onMinimap.angle or 215)
     local k = U.MinimapScale()
     local r = half + 5 * k
     local x, y = math.cos(a), math.sin(a)
@@ -7700,6 +7740,13 @@ function Kit:MinimapChanged()
     if self.optionsUI and self.optionsUI.frame:IsShown() then self:PaintOptions() end
 end
 
+-- What Kit Dock keeps for the account (its DB is the character's, from v31).
+function U.SharedDock(kit)
+    local D = kit.Dock
+    local get = D and (D.SharedDB or D.DB)
+    return get and get() or nil
+end
+
 -- One line in chat, once ever, that the kit button can go on the minimap: for
 -- people who had the kit before it could. One for all the kits together, said
 -- by the first that can say it (one whose button can be dragged right now if
@@ -7720,7 +7767,7 @@ function C.MinimapNote()
             kit.db.minimapTold = true
             if not kit:OnMinimap() then
                 for _, o in ipairs(C.kits) do o.db.minimapSaid = true end
-                dock = kit.Dock and kit.Dock.DB and kit.Dock.DB()
+                dock = U.SharedDock(kit)
                 if dock then dock.minimapSaid = true end
                 kit:Print(Loc["You can now drag the kit button onto your minimap to keep it there as a small icon. Drag it off to put it back."], true)
                 return
@@ -7729,7 +7776,7 @@ function C.MinimapNote()
     end
     for _, kit in ipairs(C.kits or {}) do
         local db = kit.db
-        dock = dock or (kit.Dock and kit.Dock.DB and kit.Dock.DB()) or nil
+        dock = dock or U.SharedDock(kit)
         if db.minimapSaid == true or kit:OnMinimap() or (kit.cfg.SetNoButton and kit:NoButton()) then
             said = true
         elseif not ready and not db.minimapSaid and kit:CanMinimap() then
@@ -7750,16 +7797,16 @@ function Kit:SnapToMinimap(angle)
     if InCombatLockdown() or not self:CanMinimap() then return end
     if self.editing then self:SetEdit(false) end
     if self.open then self:SetOpen(false) end
-    local D, point = self.Dock, self.db.point
+    local D, point = self.Dock, self.cdb.point
     if D and D.dragging and D.dragging.key == self.key then D.DragStop(self.key)
     elseif self.kit.moving then
         self.kit.moving = nil
         self.kit:StopMovingOrSizing()
     end
     if D and D.IsDocked and D.IsDocked(self.key) and D.Undock then D.Undock(self.key) end
-    self.db.point = point -- (where it goes back to: its spot before this drag)
+    self.cdb.point = point -- (where it goes back to: its spot before this drag)
     if not self.cfg.onMinimap then self:DragToIcon(angle) return end
-    self.db.onMinimap = { angle = angle or 215 }
+    self.cdb.onMinimap = { angle = angle or 215 }
     self:MinimapChanged()
 end
 
@@ -7769,7 +7816,7 @@ function Kit:LeaveMinimap(x, y)
     if InCombatLockdown() or not self:OnMinimap() then return end
     if self.editing then self:SetEdit(false) end
     if self.open then self:SetOpen(false) end
-    self.db.onMinimap = nil
+    self.cdb.onMinimap = nil
     if x then self:SavePositionAt(x, y) end
     self:MinimapChanged()
 end
@@ -7786,7 +7833,7 @@ end
 -- a button on the General page.
 function Kit:FindKit()
     if InCombatLockdown() then self:Print(Loc["That can only change out of combat."], true) return end
-    self.db.point = { "CENTER", "CENTER", 0, 0, "ui" }
+    self.cdb.point = { "CENTER", "CENTER", 0, 0, "ui" }
     if self:OnMinimap() then self:ShowAs("screen") end
     if self.Dock and self.Dock.Undock then self.Dock.Undock(self.key) end
     self:ApplyPosition()
@@ -7897,7 +7944,7 @@ function Kit:IconDragTick()
     local kit = self.kit
     if far <= MINI.off then
         d.x = nil
-        self.db.onMinimap.angle = angle
+        self.cdb.onMinimap.angle = angle
         self:PlaceOnMinimap()
     else
         local s = UIParent:GetEffectiveScale()
@@ -10608,10 +10655,11 @@ function Kit:RunSlash(msg)
     elseif cmd == "find" or cmd == "reset" then -- (reset: its name before v48)
         self:FindKit()
     elseif cmd == "minimap" then
-        self.db.minimapButton = not self.db.minimapButton
+        local icon = self:IconDB()
+        icon.minimapButton = not icon.minimapButton
         self:ApplyMinimap()
         self:SettingsChanged()
-        self:Print(self.db.minimapButton and Loc["Minimap button shown."] or (Loc["Minimap button hidden. %s minimap brings it back."]):format(slash))
+        self:Print(icon.minimapButton and Loc["Minimap button shown."] or (Loc["Minimap button hidden. %s minimap brings it back."]):format(slash))
     else
         self:Print((Loc["Unknown command. %s help lists them."]):format(slash))
     end
@@ -10634,6 +10682,10 @@ function Kit:OnEvent(event, ...)
         if ... ~= cfg.addon then return end
         local db = _G[cfg.db] or {}
         local cdb = _G[cfg.charDb] or {}
+        -- (v49) This character's first time with the kit: see Kit:SeedSpot. Kit
+        -- Dock hears whether any kit has been here before (D.newChar).
+        self.newHere = not _G[cfg.charDb]
+        if self.Dock and (self.Dock.newChar == nil or not self.newHere) then self.Dock.newChar = self.newHere end
         -- (v47) New here, with the minimap from the start: nothing to announce.
         if not _G[cfg.db] and (cfg.onMinimap or cfg.SetNoButton) then db.minimapSaid, db.minimapTold = "new", true end
         _G[cfg.db], _G[cfg.charDb] = db, cdb
@@ -10643,6 +10695,7 @@ function Kit:OnEvent(event, ...)
         if cfg.charDefaults then U.ApplyDefaults(cdb, cfg.charDefaults) end
         U.ApplyDefaults(cdb, C.BASE_CHAR)
         self.db, self.cdb = db, cdb
+        self:SeedSpot()
         for _, slot in ipairs(cfg.slots) do
             cdb.pinned[slot.key] = (not slot.noPin and cdb.pinned[slot.key]) and true or false
         end
@@ -11031,6 +11084,7 @@ HookQuickKeybind()
 
 function Kit:Build()
     local cfg = self.cfg
+    self:SeedSpot()
     self:BuildKit()
     for _, slot in ipairs(cfg.slots) do self:CreateSlot(slot) end
     self.built = true
