@@ -150,8 +150,8 @@ local addonName, ns = ...
 --
 -- From v47 a kit with cfg.onMinimap can sit on the minimap as an icon: drag
 -- its button there and it snaps onto the ring, pull it off and it's back on
--- the screen. It opens into a tray by the icon, and buttons drag out of the
--- tray onto bars. See "On the minimap".
+-- the screen. It opens into a tray by the icon, and Edit layout drags buttons
+-- from the tray onto bars and back. See "On the minimap".
 --
 -- Also from v47, a kit with cfg.softSquare (and the art for it) has a Button
 -- shape choice: round, or a soft square (Shuklock's Unit Frames' shape) in
@@ -166,7 +166,7 @@ local VERSION = 49
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
 -- each change while VERSION stays put; back to 0 with a new VERSION.
-local BUILD = 0
+local BUILD = 1 -- (0: a test build that dragged both ways)
 local C = _G.KitCore
 if C and ((C.version or 0) > VERSION or ((C.version or 0) == VERSION and (C.build or 0) >= BUILD)) then
     ns.Core = C
@@ -423,14 +423,13 @@ do
         Loc["Drag: round the minimap, or off it to have the kit on your screen"] = "拖动：沿小地图移动，拖离小地图则把套件放回屏幕上"
         Loc["Drag it onto the minimap for just an icon"] = "拖到小地图上，只显示一个图标"
         Loc["You can now drag the kit button onto your minimap to keep it there as a small icon. Drag it off to put it back."] = "现在可以把套件按钮拖到小地图上，变成一个小图标。拖离小地图即可恢复。"
-        Loc["Drag it to the minimap icon, or shift-right-click: back in the tray"] = "拖到小地图图标上，或Shift+右键点击：放回托盘"
+        Loc["Shift-right-click: back in the tray"] = "Shift+右键点击：放回托盘"
         Loc["Drag it out to keep it on your screen"] = "拖出来，让它一直显示在屏幕上"
-        Loc["Drag a button out to keep it on your screen"] = "把按钮拖出来，让它一直显示在屏幕上"
         Loc["In the tray"] = "在托盘中"
         Loc["Drop it on the tray to put it back."] = "放到托盘上即可放回。"
         Loc["Drag a button out of the tray to keep it on your screen, drop another beside it to make a bar, or drop one on the tray to put it back. Drag a bar's box to move it."] = "把按钮拖出托盘，让它一直显示在屏幕上；把另一个放在它旁边即可组成按钮条；放到托盘上即可放回。拖动按钮条的外框来移动它。"
         Loc["Show as"] = "显示方式"
-        Loc["On your screen, or just an icon on the minimap: click it and the kit's buttons slide out, reminders show in the reminder panel, and any button can be dragged out to stay on your screen. You can also drag the kit's button onto the minimap, or off it."] = "显示在屏幕上，或只在小地图上显示一个图标：点击图标，套件的按钮就会滑出，提醒显示在提醒面板中，任何按钮都可以拖出来一直显示在屏幕上。你也可以把套件按钮拖到小地图上，或从上面拖下来。"
+        Loc["On your screen, or just an icon on the minimap: click it and the kit's buttons slide out, reminders show in the reminder panel, and Edit layout can put any button on your screen to stay. You can also drag the kit's button onto the minimap, or off it."] = "显示在屏幕上，或只在小地图上显示一个图标：点击图标，套件的按钮就会滑出，提醒显示在提醒面板中，“编辑布局”可以让任何按钮一直显示在屏幕上。你也可以把套件按钮拖到小地图上，或从上面拖下来。"
         Loc["On the screen"] = "在屏幕上"
         Loc["Minimap icon"] = "小地图图标"
         Loc["As a minimap icon, all the kit's reminders show in this panel."] = "作为小地图图标时，套件的所有提醒都显示在这个面板中。"
@@ -673,14 +672,13 @@ do
         Loc["Drag: round the minimap, or off it to have the kit on your screen"] = "拖曳：沿小地圖移動，拖離小地圖則把套件放回螢幕上"
         Loc["Drag it onto the minimap for just an icon"] = "拖到小地圖上，只顯示一個圖示"
         Loc["You can now drag the kit button onto your minimap to keep it there as a small icon. Drag it off to put it back."] = "現在可以把套件按鈕拖到小地圖上，變成一個小圖示。拖離小地圖即可恢復。"
-        Loc["Drag it to the minimap icon, or shift-right-click: back in the tray"] = "拖到小地圖圖示上，或Shift+右鍵點擊：放回托盤"
+        Loc["Shift-right-click: back in the tray"] = "Shift+右鍵點擊：放回托盤"
         Loc["Drag it out to keep it on your screen"] = "拖出來，讓它一直顯示在螢幕上"
-        Loc["Drag a button out to keep it on your screen"] = "把按鈕拖出來，讓它一直顯示在螢幕上"
         Loc["In the tray"] = "在托盤中"
         Loc["Drop it on the tray to put it back."] = "放到托盤上即可放回。"
         Loc["Drag a button out of the tray to keep it on your screen, drop another beside it to make a bar, or drop one on the tray to put it back. Drag a bar's box to move it."] = "把按鈕拖出托盤，讓它一直顯示在螢幕上；把另一個放在它旁邊即可組成按鈕條；放到托盤上即可放回。拖曳按鈕條的外框來移動它。"
         Loc["Show as"] = "顯示方式"
-        Loc["On your screen, or just an icon on the minimap: click it and the kit's buttons slide out, reminders show in the reminder panel, and any button can be dragged out to stay on your screen. You can also drag the kit's button onto the minimap, or off it."] = "顯示在螢幕上，或只在小地圖上顯示一個圖示：點擊圖示，套件的按鈕就會滑出，提醒顯示在提醒面板中，任何按鈕都可以拖出來一直顯示在螢幕上。你也可以把套件按鈕拖到小地圖上，或從上面拖下來。"
+        Loc["On your screen, or just an icon on the minimap: click it and the kit's buttons slide out, reminders show in the reminder panel, and Edit layout can put any button on your screen to stay. You can also drag the kit's button onto the minimap, or off it."] = "顯示在螢幕上，或只在小地圖上顯示一個圖示：點擊圖示，套件的按鈕就會滑出，提醒顯示在提醒面板中，「編輯佈局」可以讓任何按鈕一直顯示在螢幕上。你也可以把套件按鈕拖到小地圖上，或從上面拖下來。"
         Loc["On the screen"] = "在螢幕上"
         Loc["Minimap icon"] = "小地圖圖示"
         Loc["As a minimap icon, all the kit's reminders show in this panel."] = "作為小地圖圖示時，套件的所有提醒都顯示在這個面板中。"
@@ -2375,16 +2373,6 @@ function Kit:CreateSlot(slot)
         end
         if slot.OnAttribute then slot.OnAttribute(self, b, name, value) end
     end)
-    -- (v47) On the minimap, a button drags out of the open tray onto the
-    -- screen. The game doesn't click a button that was dragged.
-    if self:CanBar(slot) and self.cfg.onMinimap then
-        btn:RegisterForDrag("LeftButton")
-        btn:SetScript("OnDragStart", function(b)
-            if not self:OnMinimap() or self.editing or b.kcOwn then return end
-            -- (v49: one that's out on the screen drags back, the tray open or not)
-            if b.kcBar or self.open then C.StartEditDrag(self, b, true) end
-        end)
-    end
     if slot.OnDrop then
         btn:SetScript("OnReceiveDrag", function(b) slot.OnDrop(self, b) end)
     end
@@ -2411,8 +2399,8 @@ function Kit:SlotTooltip(btn)
         -- (v45: the kit's own bar, nothing to pin)
     elseif self:OnMinimap() then
         if self:CanBar(slot) then
-            GameTooltip:AddLine(btn.kcBar and Loc["Drag it to the minimap icon, or shift-right-click: back in the tray"]
-                or Loc["Drag it out to keep it on your screen"], 1, 0.82, 0)
+            GameTooltip:AddLine(btn.kcBar and Loc["Shift-right-click: back in the tray"]
+                or Loc["Shift-right-click: always show"], 1, 0.82, 0)
         end
     elseif btn.kcBar then
         GameTooltip:AddLine(Loc["On a bar: always shown"], 1, 0.82, 0)
@@ -3290,7 +3278,6 @@ end
 -- really on the kit, nothing happens (leaving starts the count again); a
 -- count gone wrong is put right and the kit closes.
 function Kit:AutoCloseReady(anyHover)
-    if C.editDrag and C.editDrag.kit == self then return false end -- (v49: a button's being dragged; StopEditDrag counts again)
     return self.db.autoClose and self.open and self.built and not self.qkbOpen and not self.editing
         and (anyHover or self.hovering == 0) and not self.flyOpen and self.db.shown ~= false
 end
@@ -5236,7 +5223,7 @@ function Kit:SettingsList(S)
         Loc["Notices in chat when something changes (pinned in place, always shown, snoozed and the like). Slash commands still answer in chat."], true)
     if S.Grid then S.Grid(1) end
     if cfg.onMinimap and window then
-        S.Choice(Loc["Show as"], Loc["On your screen, or just an icon on the minimap: click it and the kit's buttons slide out, reminders show in the reminder panel, and any button can be dragged out to stay on your screen. You can also drag the kit's button onto the minimap, or off it."],
+        S.Choice(Loc["Show as"], Loc["On your screen, or just an icon on the minimap: click it and the kit's buttons slide out, reminders show in the reminder panel, and Edit layout can put any button on your screen to stay. You can also drag the kit's button onto the minimap, or off it."],
             { { "screen", Loc["On the screen"] }, { "minimap", Loc["Minimap icon"] } },
             function() return self:OnMinimap() and "minimap" or "screen" end,
             function(v) self:ShowAs(v) end)
@@ -7549,10 +7536,10 @@ end
 -- Open, the kit is a tray beside the icon, toward the room there is: the
 -- buttons from round the kit in rows, the small ones, the line, and the
 -- row under it. Closed, nothing sits by the icon: reminders go in the
--- reminder panel, and buttons that stay out are on bars. Dragging a button out
--- of the open tray puts it on the screen, or on a bar (C.StartEditDrag), and
--- (v49) dragging it back onto the tray or the icon puts it away again. Bars
--- themselves only move in edit mode, open tray or not. They're a set of
+-- reminder panel, and buttons that stay out are on bars. Buttons drag
+-- between the tray and the screen in edit mode only, as on the kit (v49;
+-- before, they dragged out of the open tray any time, but not back in).
+-- Shift-right-click sends one either way. The bars are a set of
 -- their own (cdb.trayBars), started from the kit's bars and its pinned slots.
 ---------------------------------------------------------------------------
 
@@ -7800,7 +7787,6 @@ function Kit:SetOnScreen(key, on)
     if on then
         if bars[1] then table.insert(bars[1].keys, key)
         else bars[1] = { x = 0, y = -200, dir = "row", keys = { key } } end
-        self.db.trayLearnt = true
     end
     self:SaveBars(bars)
     self:ApplyZones()
@@ -7991,7 +7977,6 @@ function Kit:PlaceTray()
     local divided = self.cfg.divider and #lines > 0 and #rows.below > 0
     if divided then lines[#lines + 1] = { line = true, size = 12 } end
     Lines(rows.below, BTN)
-    local hint = not self.db.trayLearnt and self.cfg.bars and true or false
     local w, h = 3 * (BTN + gap), pad
     for i, line in ipairs(lines) do
         w = math.max(w, #line * (line.size + gap) - gap)
@@ -7999,8 +7984,8 @@ function Kit:PlaceTray()
     end
     if #lines == 0 then h = h + 26 end
     w = w + 2 * pad
-    if hint or #lines == 0 then w = math.max(w, 250) end
-    h = h + (hint and 30 or 14) -- (room under the last row: the hint, a kit's arrow or a corner button)
+    if #lines == 0 then w = math.max(w, 250) end
+    h = h + 14 -- (room under the last row: a kit's arrow or a corner button)
 
     -- Beside the icon, whichever way keeps it on the screen and off the minimap.
     local s = self.db.scale or 1
@@ -8024,7 +8009,7 @@ function Kit:PlaceTray()
             best = { cost = cost, x0 = x0, x1 = x0 + w, y0 = y0, y1 = y0 + h, down = way[2] < 0, left = way[1] < 0 }
         end
     end
-    best.hint, best.empty = hint, #lines == 0
+    best.empty = #lines == 0
 
     local mid, y = (best.x0 + best.x1) / 2, best.y1 - pad
     local div = false
@@ -8077,16 +8062,14 @@ function Kit:PaintTray()
         f:SetScript("OnEnter", function() self:Hover(true) end)
         f:SetScript("OnLeave", function() self:Hover(false) end)
         f.hint = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        f.hint:SetPoint("BOTTOM", 0, 8)
+        f.hint:SetPoint("CENTER")
         self.tray = f
     end
     f:SetScale(self.db.scale or 1)
     f:SetSize(g.x1 - g.x0, g.y1 - g.y0)
     f:ClearAllPoints()
     f:SetPoint("BOTTOMLEFT", self.kit, "CENTER", g.x0, g.y0)
-    f.hint:SetText(g.empty and Loc["All your buttons are on your screen."] or g.hint and Loc["Drag a button out to keep it on your screen"] or "")
-    f.hint:ClearAllPoints()
-    if g.empty then f.hint:SetPoint("CENTER") else f.hint:SetPoint("BOTTOM", 0, 8) end
+    f.hint:SetText(g.empty and Loc["All your buttons are on your screen."] or "")
     f:Show()
 end
 
@@ -8145,14 +8128,6 @@ function Kit:BarTarget(bars, mx, my, lists, key)
     end
     local x, y = self:ClampBar(mx, my)
     return { new = true, x = x, y = y }
-end
-
--- (v49) Is the mouse (as BarTarget's) on the tray or the minimap icon?
-function Kit:OverTray(mx, my)
-    local kx, ky = self:KitCentreUI()
-    if not kx then return false end
-    local l, r, t, b = self:Reach()
-    return mx >= kx - l and mx <= kx + r and my >= ky - b and my <= ky + t
 end
 
 -- The bars with the button put where the target says. bars: without it
@@ -8392,8 +8367,6 @@ local function TargetText(kit, t)
         return Loc["Floating on its own"]
     elseif t.kit then
         return kit:OnMinimap() and Loc["In the tray"] or Loc["Back in its place"]
-    elseif t.stay then
-        return Loc["Drop it on the tray to put it back."]
     end
 end
 
@@ -8421,18 +8394,12 @@ local function BarSpot(kit, x, y, hw, hh, ex)
 end
 
 -- A button was pressed in edit mode: it's a drag once the mouse has moved.
--- tray (v47): it was dragged out of the open tray instead, no edit mode.
--- (v49) Or, with the button already out on the screen, it's on its way back:
--- the tray opens for it if it's closed, and only the tray (or the minimap
--- icon) takes it. Let go anywhere else it stays where it was, so a slip
--- never moves a bar.
-function C.StartEditDrag(kit, btn, tray)
-    if C.editDrag or InCombatLockdown() or not (kit.editing or tray) then return end
+function C.StartEditDrag(kit, btn)
+    if C.editDrag or InCombatLockdown() or not kit.editing then return end
     local mx, my = Cursor()
     local key = btn.slot.key
     kit:ZoneDefaults()
-    C.editDrag = { kit = kit, kind = "slot", key = key, btn = btn, tray = tray or nil,
-        back = tray and btn.kcBar or nil,
+    C.editDrag = { kit = kit, kind = "slot", key = key, btn = btn,
         base = kit:BarsWithout(kit:SavedBars(), key), downX = mx, downY = my,
         -- (the kit's zones without it, if it's a slot that lives in one)
         zbase = kit.zoneHome and kit.zoneHome[key] and kit:ZonesWithout(kit:Zones(), key) or nil }
@@ -8472,12 +8439,10 @@ function C.StopEditDrag(cancel)
         if changed then
             kit:CleanBars()
             kit:CleanZones()
-            if kit:OnMinimap() and #kit:SavedBars() > 0 then kit.db.trayLearnt = true end -- (the tray's hint has done its job)
         end
         kit:ApplyZones() -- (the kit's tables as saved, whether or not anything changed)
         if InCombatLockdown() then
             kit.pending = true -- (put right when the fight ends)
-            kit:ArmOpenFade()
             return
         end
         -- (the refresh also ties edit mode's boxes to the bars as they are now)
@@ -8486,9 +8451,6 @@ function C.StopEditDrag(cancel)
             if kit.Dock and kit.Dock.Layout then kit.Dock.Layout() end -- (an edge strip grows or shrinks)
             kit:SettingsChanged()
         end
-        -- (v49) The tray only opened for the drag: away again. Else the count
-        -- to closing by itself starts over.
-        if d.opened and kit.open then kit:SetOpen(false) else kit:ArmOpenFade() end
     else
         if InCombatLockdown() then kit.pending = true return end
         kit:Refresh(false) -- (its drawers may open the other way from there)
@@ -8500,7 +8462,7 @@ editDriver:SetScript("OnUpdate", function(f)
     local d = C.editDrag
     if not d then f:Hide() return end
     local kit = d.kit
-    if InCombatLockdown() or not (kit.editing or (d.tray and (kit.open or (d.back and not d.moved)))) then C.StopEditDrag(true) return end
+    if InCombatLockdown() or not kit.editing then C.StopEditDrag(true) return end
     local mx, my = Cursor()
     local down = IsMouseButtonDown and IsMouseButtonDown("LeftButton")
     if d.kind == "bar" then
@@ -8524,10 +8486,6 @@ editDriver:SetScript("OnUpdate", function(f)
         d.moved = true
         GameTooltip:Hide()
         kit:CloseFlyouts()
-        if d.back and not kit.open then
-            d.opened = true
-            kit:SetOpen(true)
-        end
         local g = EditGhost(kit)
         local size = d.btn:GetWidth() * d.btn:GetEffectiveScale() / UIParent:GetEffectiveScale()
         g:SetSize(size, size)
@@ -8545,9 +8503,7 @@ editDriver:SetScript("OnUpdate", function(f)
     if not down then C.StopEditDrag(false) return end
     -- Show the layout as it would be if it were dropped here. Only a change
     -- of place is a refresh; a button floating on its own just follows.
-    local t
-    if d.back then t = kit:OverTray(mx, my) and { kit = true } or { stay = true }
-    else t = kit:BarTarget(d.base, mx, my, d.zbase, d.key) end
+    local t = kit:BarTarget(d.base, mx, my, d.zbase, d.key)
     -- (v36) A button floating on its own goes on the grid like a bar; the
     -- copy under the mouse still follows the mouse.
     local gx, gy
@@ -8556,11 +8512,11 @@ editDriver:SetScript("OnUpdate", function(f)
         t.x, t.y, gx, gy = BarSpot(kit, mx, my, half, half, { kit = kit, bars = d.base })
     end
     C.Guide(gx, gy)
-    local sig = t.kit and "kit" or t.stay and "stay" or t.new and "new" or t.zone and ("zone:" .. t.zone .. ":" .. t.at)
+    local sig = t.kit and "kit" or t.new and "new" or t.zone and ("zone:" .. t.zone .. ":" .. t.at)
         or (t.bar .. ":" .. t.dir .. ":" .. t.at)
     if sig ~= d.sig then
         d.sig = sig
-        kit.barPreview = not t.stay and kit:BarsWith(kit:BarsWithout(d.base), d.key, t) or nil
+        kit.barPreview = kit:BarsWith(kit:BarsWithout(d.base), d.key, t)
         kit.zonePreview = t.zone and kit:ZonesWith(d.zbase, d.key, t) or nil
         kit.zoneHot = t.zone
         kit:ApplyZones()
@@ -10602,7 +10558,6 @@ function Kit:OnEvent(event, ...)
     elseif event == "PLAYER_REGEN_DISABLED" then
         GameTooltip:Hide()
         if self.editing then self:SetEdit(false) end -- (the layout is only edited out of combat)
-        if C.editDrag and C.editDrag.kit == self then C.StopEditDrag(true) end -- (v47: nor dragged out of the tray)
         if self:HidesInCombat() and not InCombatLockdown() then self.holder:Hide() end
         -- Combat is about to start (still allowed now): flyouts opened from
         -- here on, and any open already, close themselves once the mouse
