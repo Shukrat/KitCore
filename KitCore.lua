@@ -165,8 +165,12 @@ local addonName, ns = ...
 -- whether it's on the minimap, and (Kit Dock v31) the pin, the screen edges
 -- and the tuck boxes. Before, moving a kit on one character moved it on all
 -- of them. See Kit:SeedSpot.
+--
+-- From v51 a kit on the minimap can keep bars of its own (cfg.ownBars), with
+-- its reminders on them instead of in the reminder panel, and a slot can say
+-- for itself whether it's in the tray (slot.tray): Consumables Manager.
 
-local VERSION = 50
+local VERSION = 51
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
@@ -1057,7 +1061,7 @@ C.BASE_CHAR = {
 --                 its minimap icon: it never opens, isn't in the dock, and
 --                 only the slots on ownBars show (and reminders in the panel)
 --   ownBars       (v45) { { key, label, sub, x, y, pop, on }, ... } the bars it
---                 shows then, each moved as one piece: sub, the slot keys
+--                 shows then (and, from v51, on the minimap), each moved as one piece: sub, the slot keys
 --                 on it; x, y its starting place (UIParent units from the
 --                 screen's middle); pop true: a slot shows only while its Pop
 --                 says so, and one ticked for the reminder panel goes there
@@ -1065,6 +1069,10 @@ C.BASE_CHAR = {
 --   onMinimap     (v47) true: the kit button can be dropped on the minimap,
 --                 where it's an icon on its ring and the kit opens into a tray
 --                 (see "On the minimap"). Kit:OnMinimap() says it's there.
+--   showAsTip     (v51) the tooltip of its Show as setting, if the usual one
+--                 doesn't fit
+--   AfterLoad(kit)  (v51) once the saved settings are in (kit.db, kit.cdb),
+--                 before anything is built: bring old ones up to date
 --   TrayExtras(kit)  (v47) { frame, ... } small frames of the kit's own that go
 --                 before the tray's small buttons (only while they'd show)
 --   MinimapShiftClick(kit), minimapShiftHint  (v47) what a shift-click on the
@@ -2217,7 +2225,7 @@ function Kit:OpenMenu(owner)
             root:CreateButton(self.editing and Loc["Done editing layout"] or Loc["Edit layout"], function() self:ToggleEdit() end)
         end
         if self.cfg.Menu then self.cfg.Menu(self, root) end
-        if bare and #self:OwnBars() > 0 then root:CreateButton(Loc["Move the bars"], function() self:MoveOwnBars() end) end
+        if #self:OwnBars() > 0 then root:CreateButton(Loc["Move the bars"], function() self:MoveOwnBars() end) end
         root:CreateDivider()
         root:CreateButton(Loc["Settings"], function() self:OpenSettings() end)
         if self.cfg.MenuAfterSettings then self.cfg.MenuAfterSettings(self, root) end
@@ -4013,6 +4021,9 @@ function Kit:SlotVisible(slot, btn)
         -- as a reminder in the panel. Nothing sits by the icon, so a pinned
         -- slot is one on a bar (see TogglePin).
         local there = available and not btn.hidden
+        -- (v51: on a bar of the kit's own that only shows what pops, while it pops)
+        local own = btn.kcOwn
+        if own and own.pop and not pop then bar = false there = false end
         return there and (bar or (self.open and self:InTray(slot))) and true or false, available, pop,
             available and pop and not bar and self:PanelAssigned(slot) and true or false
     end
@@ -5267,7 +5278,7 @@ function Kit:SettingsList(S)
         Loc["Notices in chat when something changes (pinned in place, always shown, snoozed and the like). Slash commands still answer in chat."], true)
     if S.Grid then S.Grid(1) end
     if cfg.onMinimap and window then
-        S.Choice(Loc["Show as"], Loc["On your screen, or just an icon on the minimap: click it and the kit's buttons slide out, reminders show in the reminder panel, and Edit layout can put any button on your screen to stay. You can also drag the kit's button onto the minimap, or off it."],
+        S.Choice(Loc["Show as"], cfg.showAsTip or Loc["On your screen, or just an icon on the minimap: click it and the kit's buttons slide out, reminders show in the reminder panel, and Edit layout can put any button on your screen to stay. You can also drag the kit's button onto the minimap, or off it."],
             { { "screen", Loc["On the screen"] }, { "minimap", Loc["Minimap icon"] } },
             function() return self:OnMinimap() and "minimap" or "screen" end,
             function(v) self:ShowAs(v) end)
@@ -5431,7 +5442,7 @@ function Kit:SettingsList(S)
         S.Header(Loc["Reminder panel"])
         local rp = db.reminderPanel
         local shared = function() C.SharePanel(rp) end
-        if cfg.onMinimap then
+        if cfg.onMinimap and not cfg.ownBars then
             if S.Only then S.Only(function() return self:OnMinimap() end) end
             S.Note(Loc["As a minimap icon, all the kit's reminders show in this panel."])
             if S.Only then S.Only(function() return not self:OnMinimap() end) end
@@ -5470,7 +5481,7 @@ function Kit:SettingsList(S)
             if not slot.noPanel and slot.Pop then pops[#pops + 1] = slot end
         end
         if #pops > 0 then
-            S.Subheader(Loc["Reminders in the panel"], function() return panelOn() and not self:OnMinimap() end)
+            S.Subheader(Loc["Reminders in the panel"], function() return panelOn() and (cfg.ownBars or not self:OnMinimap()) end)
             if S.Grid then S.Grid(2) end
             for _, slot in ipairs(pops) do
                 S.Checkbox(db.panelSlots, slot.key, slot.label,
@@ -5739,7 +5750,7 @@ function C.PanelOn()
 end
 
 function Kit:PanelOn()
-    if self:OnMinimap() then return true end -- (v47: nowhere else for them)
+    if self:OnMinimap() and not self.cfg.ownBars then return true end -- (v47: nowhere else for them)
     local p = self.db and self.db.reminderPanel
     return p and p.on and true or false
 end
@@ -6392,7 +6403,7 @@ end
 -- Whether a slot goes in the panel with the kit closed (panel on, ticked).
 function Kit:PanelAssigned(slot)
     if slot.noPanel or not slot.Pop or not self:PanelOn() then return false end
-    if self:OnMinimap() then return true end
+    if self:OnMinimap() and not self.cfg.ownBars then return true end
     local t = self.db and self.db.panelSlots
     return t and t[slot.key] and true or false
 end
@@ -7302,7 +7313,7 @@ end
 
 -- The bars in use now.
 function Kit:OwnBars()
-    if not (self.cfg.ownBars and self:NoButton()) then return {} end
+    if not (self.cfg.ownBars and (self:NoButton() or self:OnMinimap())) then return {} end
     local out = {}
     for _, bar in ipairs(self.cfg.ownBars) do
         if not bar.on or bar.on(self) then out[#out + 1] = bar end
@@ -7972,7 +7983,9 @@ end
 -- Slots that belong in the tray: the ones with a place on the kit (a zone), or
 -- any that can be pinned for a kit without zones. The small reminder
 -- stand-ins have neither.
+-- (v51) A slot can say so itself: slot.tray, true or false.
 function Kit:InTray(slot)
+    if slot.tray ~= nil then return slot.tray end
     if not self.cfg.zones then return not slot.noPin end
     self:ZoneDefaults()
     return self.zoneHome[slot.key] and true or false
@@ -10697,6 +10710,7 @@ function Kit:OnEvent(event, ...)
         U.ApplyDefaults(cdb, C.BASE_CHAR)
         self.db, self.cdb = db, cdb
         self:SeedSpot()
+        if cfg.AfterLoad then cfg.AfterLoad(self) end
         for _, slot in ipairs(cfg.slots) do
             cdb.pinned[slot.key] = (not slot.noPin and cdb.pinned[slot.key]) and true or false
         end
