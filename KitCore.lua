@@ -169,8 +169,11 @@ local addonName, ns = ...
 -- From v51 a kit on the minimap can keep bars of its own (cfg.ownBars), with
 -- its reminders on them instead of in the reminder panel, and a slot can say
 -- for itself whether it's in the tray (slot.tray): Consumables Manager.
+--
+-- From v52 reminders can stay at full while the rest of the kit fades (Don't
+-- fade reminders, off to start): see Kit:KeepsFull.
 
-local VERSION = 51
+local VERSION = 52
 -- Builds of the same VERSION (test builds while a version is in a pull
 -- request): the higher one wins too, so two kits carrying different builds
 -- of one version don't leave the older running for every kit. Raise it with
@@ -277,6 +280,8 @@ do
         Loc["The kit closes on its own a while after you open it. The time starts again whenever the mouse is on the kit or a drawer is open, so it won't close while you're using it. In combat it closes as the fight ends."] = "套件打开一段时间后会自动关闭。只要鼠标在套件上或有弹出栏打开，计时就会重新开始，所以使用时不会关闭。战斗中则在战斗结束时关闭。"
         Loc["Close after"] = "关闭延迟"
         Loc["How long the kit stays open (after the mouse last left it) before it closes by itself."] = "（鼠标离开后）套件保持打开多久才自动关闭。"
+        Loc["Don't fade reminders"] = "提醒不淡出"
+        Loc["A button that's glowing or popped out to remind you stays fully visible while the rest of the kit fades."] = "正在发光或弹出提醒你的按钮会保持完全可见，套件的其他部分照常淡出。"
         Loc["How faded"] = "淡出程度"
         Loc["How see-through the kit's slots get when it fades: 0% is gone until you mouse over. The kit button fades half as much, so you can still find it."] = "淡出时套件栏位的透明程度：0% 表示完全消失，直到鼠标移上去。套件按钮只淡出一半，方便你找到它。"
         Loc["Look"] = "外观"
@@ -529,6 +534,8 @@ do
         Loc["The kit closes on its own a while after you open it. The time starts again whenever the mouse is on the kit or a drawer is open, so it won't close while you're using it. In combat it closes as the fight ends."] = "套件開啟一段時間後會自動關閉。只要滑鼠在套件上或有彈出欄開啟，計時就會重新開始，所以使用時不會關閉。戰鬥中則在戰鬥結束時關閉。"
         Loc["Close after"] = "關閉延遲"
         Loc["How long the kit stays open (after the mouse last left it) before it closes by itself."] = "（滑鼠離開後）套件保持開啟多久才自動關閉。"
+        Loc["Don't fade reminders"] = "提醒不淡出"
+        Loc["A button that's glowing or popped out to remind you stays fully visible while the rest of the kit fades."] = "正在發光或彈出提醒你的按鈕會保持完全可見，套件的其他部分照常淡出。"
         Loc["How faded"] = "淡出程度"
         Loc["How see-through the kit's slots get when it fades: 0% is gone until you mouse over. The kit button fades half as much, so you can still find it."] = "淡出時套件欄位的透明程度：0% 表示完全消失，直到滑鼠移上去。套件按鈕只淡出一半，方便你找到它。"
         Loc["Look"] = "外觀"
@@ -913,6 +920,7 @@ C.BASE_DEFAULTS = {
     fadeOpen = false,      -- the open kit fades too, once the mouse has been off it a while
     fadeOpenAfter = 5,     -- how long, in seconds
     fadeAmount = 0.4,      -- how visible the slots stay when faded (the kit button stays halfway to full)
+    fadeKeep = false,      -- reminders don't fade with the kit (v52)
     autoClose = false,     -- close the open kit by itself (v40)
     autoCloseAfter = 10,   -- seconds, counted from when the mouse last left the kit
     muteResting = false,   -- no reminders while resting, an inn or a city (v40, kits with cfg.mute)
@@ -1347,9 +1355,13 @@ function Kit:SetGlow(frame, on, color)
     if on then
         local c = color or self.cfg.glowColor or { 1, 0.82, 0.3 }
         frame.glow:SetVertexColor(c[1], c[2], c[3])
-        if not frame.glow:IsShown() then frame.glow:Show() end
+        if not frame.glow:IsShown() then
+            frame.glow:Show()
+            if self.db.fadeKeep then self:ApplyFade() end -- (a reminder now: up to full)
+        end
     elseif frame.glow:IsShown() then
         frame.glow:Hide()
+        if self.db.fadeKeep then self:ApplyFade() end
     end
 end
 
@@ -3211,7 +3223,7 @@ function Kit:ApplyFade()
     if not self.built then return end
     local target = self:FadeIdle() and 1 or 0
     if not self.fadeT then self.fadeT = target end
-    if self.fadeT ~= target then
+    if self.fadeT ~= target or self:KeepStep() then
         local fader = self.fader
         if not fader then
             fader = CreateFrame("Frame")
@@ -3222,7 +3234,8 @@ function Kit:ApplyFade()
                 if to > t then t = math.min(to, t + elapsed / FADE_OUT)
                 else t = math.max(to, t - elapsed / FADE_IN) end
                 self.fadeT = t
-                if t == to then f:Hide() end
+                local easing = self:KeepStep(elapsed)
+                if t == to and not easing then f:Hide() end
                 self:PaintFade()
             end)
             self.fader = fader
@@ -3230,6 +3243,33 @@ function Kit:ApplyFade()
         fader:Show()
     end
     self:PaintFade()
+end
+
+-- Don't fade reminders (v52): whether this slot stays at full while the kit
+-- fades. It does while it's a reminder: glowing, or popped out. The kit
+-- button and the other slots fade as usual.
+function Kit:KeepsFull(btn)
+    if not self.db.fadeKeep then return false end
+    return (btn.due or (btn.glow and btn.glow:IsShown())) and true or false
+end
+
+-- Each slot eases to full and back on its own as it starts and stops being a
+-- reminder: btn.keepT runs from 0 (fades with the kit) to 1 (full). Moves
+-- them on by elapsed seconds (none: just looks); true while any has some way
+-- to go. With the kit at full there's nothing to see, so they go straight there.
+function Kit:KeepStep(elapsed)
+    local more = false
+    for _, btn in pairs(self.slots) do
+        local to, t = self:KeepsFull(btn) and 1 or 0, btn.keepT or 0
+        if t ~= to then
+            if (self.fadeT or 0) == 0 then t = to
+            elseif to > t then t = math.min(to, t + (elapsed or 0) / FADE_IN)
+            else t = math.max(to, t - (elapsed or 0) / FADE_OUT) end
+            btn.keepT = t
+            if t ~= to then more = true end
+        end
+    end
+    return more
 end
 
 -- The slots' alpha from the fade as it stands (1 = not faded).
@@ -3357,6 +3397,8 @@ end
 -- open (so its choices stand out), times its slide's fade.
 function Kit:FadeSlot(btn)
     local a = self:FadeNow()
+    local k = btn.keepT or 0
+    if k > 0 then a = a + (1 - a) * k * k * (3 - 2 * k) end -- (a reminder, kept at full)
     if btn.kcBar then a = 1 end -- (on a bar: always shown, so it doesn't fade with the kit)
     local fly = self.flyOpen
     if fly and fly:IsShown() and btn ~= fly.slotBtn then a = 0.3 end
@@ -4506,6 +4548,7 @@ function Kit:Refresh(animate)
         vis[btn] = visible
         -- (its reminder in the panel: a copy there, see PlacePanelSlots)
         btn.inPanel = panel or nil
+        btn.due = visible and pop and true or nil -- (popped out as a reminder: see KeepsFull)
         if panel then inPanel[#inPanel + 1] = btn end
         if visible then
             CancelClose(self, btn)
@@ -5348,6 +5391,10 @@ function Kit:SettingsList(S)
     S.Slider(db, "fadeAmount", Loc["How faded"],
         Loc["How see-through the kit's slots get when it fades: 0% is gone until you mouse over. The kit button fades half as much, so you can still find it."],
         0.4, 0, 0.9, 0.05, function(v) return ("%d%%"):format(math.floor(v * 100 + 0.5)) end, function() self:ApplyFade() end)
+    if S.Only then S.Only(Fading) end
+    S.Checkbox(db, "fadeKeep", Loc["Don't fade reminders"],
+        Loc["A button that's glowing or popped out to remind you stays fully visible while the rest of the kit fades."],
+        false, function() self:ApplyFade() end)
 
     -- The kit's own pages, right after General (v24).
     if cfg.FirstSettings then cfg.FirstSettings(self, S) end
